@@ -35,6 +35,17 @@
 4. **`endpoint_storage` — компонент пина** (собирается и кладётся storage-Dockerfile'ом, строки 121/164) — входит в перечень own-build (LFC-путь RFC §3.8 без него мёртв).
 5. **Pin-worktree зависит от июльской базы**: gitdir = `/home/sociopacific/neon/.git/worktrees/neon-pin` — июльский клон нельзя удалять/переносить, не сломав пин. Субмодули в worktree инициализированы (depth 1). Полный оффлайн-артефакт (bundle/зеркало монорепо + 4 субмодульных коммитов) — часть 0.3 (чрезвычайный сценарий E.7 требует, чтобы замороженный пин оставался собираемым без GitHub).
 
+## Образы own-build (задача 0.3a, registry `localhost:5000`)
+
+Собраны из пина `8f60b04` харнессом `hack/neon-build/build.sh` (build-патч `0001-drop-h3-pg-404.patch` применён, верифицирован):
+
+| Образ | Тег | Digest |
+|---|---|---|
+| `neon-storage` (pageserver/safekeeper/proxy/storage_controller/storage_broker/endpoint_storage) | `8f60b04` | `sha256:25c22ee1bc1a8e5dd51ee623c7634c0e4e32cd0af050b94a4b62a17dcc392ddd` |
+| `neon-compute-node-v17` | `8f60b04` | `sha256:bb0e4135c7a3945a1aef6ce0a6aa220c3f337981852f9bc5441f50915fc9f8ac` |
+
+Образы прошлого пина сохранены под тегом `d96cea191` (provenance — июльская эра, для сравнения). Верифицировано (0.3a): все storage-бинари запускаются (`--version`/старт без ошибок), `endpoint_storage` в образе, pgvector в compute (`vector.control`+`vector.so`). **Caveat провенанса:** бинари печатают `git-env:local` — GIT_VERSION в сборку не прокинут, поэтому провенанс образа несут только тег и digest (не `--version`); прокидывание GIT_VERSION=пин — follow-on 0.3b. Build-tools пока `ghcr.io/neondatabase/build-tools:pinned` (мутабельный; self-build — 0.3b). v14/v15/v16 + оффлайн-bundle — 0.3b.
+
 ## Процедура смены пина
 
 По RFC E.7: отдельный PR — own-build кандидата → contract-drift CI (E.1–E.6) → дифф-обзор `proxy/`/`compute_tools/`/`storage_controller/` → kind-матрица + e2e → бамп этого файла (sha + субмодули + обоснование). Учитывая мёртвый публичный апстрим, поводы для бампа — редкие trickle-фиксы и чрезвычайный сценарий E.7.

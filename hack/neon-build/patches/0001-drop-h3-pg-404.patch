@@ -1,0 +1,17 @@
+diff --git a/compute/compute-node.Dockerfile b/compute/compute-node.Dockerfile
+index 6eecb8929..c2253d39b 100644
+--- a/compute/compute-node.Dockerfile
++++ b/compute/compute-node.Dockerfile
+@@ -1675,8 +1675,10 @@ COPY --from=postgis-build /usr/local/pgsql/ /usr/local/pgsql/
+ COPY --from=postgis-build /sfcgal/* /
+ COPY --from=pgrouting-build /usr/local/pgsql/ /usr/local/pgsql/
+ COPY --from=plv8-build /usr/local/pgsql/ /usr/local/pgsql/
+-COPY --from=h3-pg-build /usr/local/pgsql/ /usr/local/pgsql/
+-COPY --from=h3-pg-build /h3/usr /
++# h3-pg DROPPED: zachasme/h3-pg release tarballs return 404 upstream (all versions — supply-chain rot
++# after the 2025-07 neon:8463 build); h3/h3_pg not needed for our Postgres-as-a-service. De-referencing
++# h3-pg-build here makes buildkit skip those stages, so the missing tarball no longer fails the build.
++# pgvector + the other extensions are retained.
+ COPY --from=postgresql-unit-build /usr/local/pgsql/ /usr/local/pgsql/
+ COPY --from=pgvector-build /usr/local/pgsql/ /usr/local/pgsql/
+ COPY --from=pgjwt-build /usr/local/pgsql/ /usr/local/pgsql/
