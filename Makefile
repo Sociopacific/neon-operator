@@ -112,6 +112,10 @@ test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Epheme
 test-e2e-stand: ## Run the e2e tests against the dev stand (hack/stand) without touching its lifecycle
 	@$(MAKE) test-e2e KIND_CLUSTER=neon-stand E2E_BYO_CLUSTER=true
 
+.PHONY: test-contract
+test-contract: ## Run executable contract tests (E.1) — unmodified own-build proxy vs in-process stub. Needs docker + registry images.
+	go test -tags contract ./test/contract/ -v -count=1 -timeout=10m
+
 .PHONY: cleanup-test-e2e
 cleanup-test-e2e: ## Tear down the Kind cluster used for e2e tests (refuses BYO clusters and the stand)
 	@if [ "$(E2E_BYO_CLUSTER)" = "true" ]; then \

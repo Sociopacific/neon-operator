@@ -1,0 +1,12 @@
+[Unit]
+Description=neon-ci: E.1 contract tests (unmodified proxy vs stub)
+# образы читаются из registry — не пересекаться с pin-sync/будущим build (ревью 0.7a F3)
+After=neon-pin-sync.service
+
+[Service]
+Type=oneshot
+# wedged job не имеет права висеть вечно (паттерн 0.3c)
+RuntimeMaxSec=1200
+ExecStart=%h/neon-operator/hack/ci/run-contract.sh
+CPUWeight=50
+Nice=10

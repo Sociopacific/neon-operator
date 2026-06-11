@@ -7,6 +7,6 @@ for u in "$DIR"/neon-*.service "$DIR"/neon-*.timer; do
   ln -sf "$u" "$HOME/.config/systemd/user/$(basename "$u")"
 done
 systemctl --user daemon-reload
-systemctl --user enable --now neon-pin-sync.timer neon-gate.timer neon-gc.timer
+systemctl --user enable --now neon-pin-sync.timer neon-contract.timer neon-gate.timer neon-gc.timer
 echo "Installed. Timers:"; systemctl --user list-timers 'neon-*' --no-pager
 echo "On-demand build: systemctl --user start neon-build.service"

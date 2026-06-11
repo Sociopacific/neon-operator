@@ -27,13 +27,28 @@ func addRoutes(
 
 	// fixture-режим (RFC v1.16 E.1): маршруты немодифицированного прокси; nil = выключено
 	if stub != nil {
-		mux.Handle("GET /get_endpoint_access_control",
-			logRequests(log, requireBearer(stub.BearerToken, handleGetEndpointAccessControl(log, stub))))
-		mux.Handle("GET /wake_compute",
-			logRequests(log, requireBearer(stub.BearerToken, handleWakeCompute(log, stub))))
-		mux.Handle("GET /endpoints/{endpoint}/jwks",
-			logRequests(log, requireBearer(stub.BearerToken, handleEndpointJWKS(log, stub))))
+		addStubRoutes(mux, log, stub)
 	}
+}
+
+// addStubRoutes регистрирует только fixture-маршруты прокси (RFC v1.16 E.1). Вынесено отдельно,
+// чтобы NewStubServer мог поднять их без k8s-зависимых spec/notify-маршрутов.
+func addStubRoutes(mux *http.ServeMux, log *slog.Logger, stub *StubConfig) {
+	mux.Handle("GET /get_endpoint_access_control",
+		logRequests(log, requireBearer(stub.BearerToken, handleGetEndpointAccessControl(log, stub))))
+	mux.Handle("GET /wake_compute",
+		logRequests(log, requireBearer(stub.BearerToken, handleWakeCompute(log, stub))))
+	mux.Handle("GET /endpoints/{endpoint}/jwks",
+		logRequests(log, requireBearer(stub.BearerToken, handleEndpointJWKS(log, stub))))
+}
+
+// NewStubServer returns an http.Handler serving ONLY the fixture-mode CP-API routes the unmodified
+// proxy calls (RFC v1.16 E.1) — no k8s client required. The contract-test harness (test/contract)
+// and 4.2's live CP-API both build on this; the in-cluster operator uses the full addRoutes path.
+func NewStubServer(log *slog.Logger, stub *StubConfig) http.Handler {
+	mux := http.NewServeMux()
+	addStubRoutes(mux, log, stub)
+	return mux
 }
 
 type responseWriter struct {
