@@ -33,18 +33,45 @@
 2. **Pristine-сборка compute-node на пине не проходит**: `compute/compute-node.Dockerfile:458` wget'ит `zachasme/h3-pg` v4.1.3 — тарбол даёт **404** (supply-chain rot; проверено 2026-06-10). Рабочий фикс (выпиливание h3-pg — не нужен для нашего продукта) существует как незакоммиченный дифф в июльской базе. Следствие для 0.3: минимальный build-патч/вендоринг тарболов — **документированное исключение** из «собираем немодифицированный апстрим» (§2/E.7); патч хранится у нас, версионируется вместе с пином.
 3. **Тулчейн не запинен**: storage-`Dockerfile` пина стартует из мутабельного `ghcr.io/neondatabase/build-tools:pinned` (registry под контролем Databricks). Норматив для 0.3: build-tools собирается из in-repo `build-tools/Dockerfile` пина, внешний тег не используется.
 4. **`endpoint_storage` — компонент пина** (собирается и кладётся storage-Dockerfile'ом, строки 121/164) — входит в перечень own-build (LFC-путь RFC §3.8 без него мёртв).
-5. **Pin-worktree зависит от июльской базы**: gitdir = `/home/sociopacific/neon/.git/worktrees/neon-pin` — июльский клон нельзя удалять/переносить, не сломав пин. Субмодули в worktree инициализированы (depth 1). Полный оффлайн-артефакт (bundle/зеркало монорепо + 4 субмодульных коммитов) — часть 0.3 (чрезвычайный сценарий E.7 требует, чтобы замороженный пин оставался собираемым без GitHub).
+5. **Pin-worktree зависит от июльской базы**: gitdir = `/home/sociopacific/neon/.git/worktrees/neon-pin` — июльский клон нельзя удалять/переносить, не сломав пин. Субмодули в worktree инициализированы (depth 1). **Оффлайн-инвариант E.7 (уточнён в 0.3b)**: git-источники пина покрыты бандлами (`bundle.sh`), но ПЕРЕСБОРКА требует сети (apt/rustup/~59 wget-тарболов расширений/subzero с GitHub — класс уже гнил: h3-pg) — «замороженный пин собираем без GitHub» выполняется только для git-слоя; канонические артефакты = образы в registry. Зеркало тарболов — вход 0.3c (без owner'а инвариант не закрыть). Бандлы и registry-том живут на том же диске, что и всё остальное — off-host копия обязательна при появлении второй машины.
 
-## Образы own-build (задача 0.3a, registry `localhost:5000`)
+## Образы own-build (0.3a, полный матрикс + герметичность — 0.3b; registry `localhost:5000`)
 
-Собраны из пина `8f60b04` харнессом `hack/neon-build/build.sh` (build-патч `0001-drop-h3-pg-404.patch` применён, верифицирован):
+Собраны из пина `8f60b04` харнессом `hack/neon-build/build.sh` (build-патчи `0001-drop-h3-pg-404` —
+дефолтный таргет, `0003-ext-tests-drop-h3-pg` — extension-tests; применяются на время сборки,
+откатываются trap'ом). Тулчейн — **self-built** `build-tools` из in-repo Dockerfile (зависимость от
+мутабельного `ghcr.io/neondatabase/build-tools:pinned` снята; debian-базы запинены по digest в самом
+Dockerfile).
 
-| Образ | Тег | Digest |
+| Образ | Тег | Digest (2026-06-11, раунд 0.3b) |
 |---|---|---|
-| `neon-storage` (pageserver/safekeeper/proxy/storage_controller/storage_broker/endpoint_storage) | `8f60b04` | `sha256:25c22ee1bc1a8e5dd51ee623c7634c0e4e32cd0af050b94a4b62a17dcc392ddd` |
-| `neon-compute-node-v17` | `8f60b04` | `sha256:bb0e4135c7a3945a1aef6ce0a6aa220c3f337981852f9bc5441f50915fc9f8ac` |
+| `build-tools` (self-built тулчейн) | `8f60b04` | `sha256:2246653e14bc97dfa554febd74f675c8cd69b4b1336e25bbba0bd1fd8d373d47` |
+| `neon-storage` (pageserver/safekeeper/proxy/storage_controller/storage_broker/endpoint_storage) | `8f60b04` | `sha256:dc8b9d1df446b08b4f2cde1fe6a8e888134def9e65ec1c128b8a68fc03ee0ea3` |
+| `neon-compute-node-v14` | `8f60b04` | `sha256:7509a518d7f94895afd1ce34a6b84f0af167cc047201bba210a708bcf5b6ced9` |
+| `neon-compute-node-v15` | `8f60b04` | `sha256:15cd532e1cf01aa224dc1cd985c23d535c5f42831779d22d63ee631b0915b3a4` |
+| `neon-compute-node-v16` | `8f60b04` | `sha256:2e76fb7d039280a3d19e41c0d412426ec7e36f4f41efd2411c52183f31b6199d` |
+| `neon-compute-node-v17` | `8f60b04` | `sha256:6a8dc5946f40ca0cc1baece05e1fe2cfdf3953dbbf9875f8814eefe0cdf94e53` |
 
-Образы прошлого пина сохранены под тегом `d96cea191` (provenance — июльская эра, для сравнения). Верифицировано (0.3a): все storage-бинари запускаются (`--version`/старт без ошибок), `endpoint_storage` в образе, pgvector в compute (`vector.control`+`vector.so`). **Caveat провенанса:** бинари печатают `git-env:local` — GIT_VERSION в сборку не прокинут, поэтому провенанс образа несут только тег и digest (не `--version`); прокидывание GIT_VERSION=пин — follow-on 0.3b. Build-tools пока `ghcr.io/neondatabase/build-tools:pinned` (мутабельный; self-build — 0.3b). v14/v15/v16 + оффлайн-bundle — 0.3b.
+**Синхронизация digest'ов**: эта таблица ↔ registry ↔ `defaultNeonDigest`/`defaultComputeDigest` в
+`test/e2e/e2e_suite_test.go` — три точки обязаны совпадать (гейт 0.4b-iii ассертит imageID; перепуш
+того же тега без синхронизации даёт намеренно красный гейт). build.sh отказывается перезаписывать
+существующий тег без `REPUSH=1` и печатает этот чек-лист.
+
+**Провенанс (исправлено в 0.3b)**: storage-бинари печатают `git-env:8f60b04…` (`pageserver --version`);
+compute_ctl логирует `build_tag: 8f60b04` на старте (механизм апстрима — BUILD_TAG, GIT_VERSION
+compute-Dockerfile не использует). build.sh верифицирует провенанс **рантаймом** до push (grep бинаря
+запрещён: короткие литералы LLVM инлайнит фрагментами в иммедиаты — урок 0.3b). `--target
+extension-tests` (v17) собирается с патчем 0003 (404-корень h3-pg де-референсирован; раннер
+`test_extensions_upgrade.sh` всё ещё перечисляет h3 — вход 0.7).
+
+**Оффлайн-артефакт (0.3b)**: `hack/neon-build/bundle.sh` → `~/neon-bundles/8f60b04/` (монорепо-bundle
++ 4 субмодульных + MANIFEST с процедурой восстановления; источник — shallow-клон, среза истории
+достаточно для сборки). Восстановление верифицировано. Сетевые зависимости сборки (apt, rustup,
+ext-тарболы, subzero c GitHub) бандлом НЕ покрываются — полная оффлайн-сборка не гарантируется
+(пересборка того же пина небитово-воспроизводима; канонические артефакты = образы в registry).
+
+Образы прошлого пина сохранены под тегом `d96cea191` (июльская эра). Верифицировано (0.3a):
+endpoint_storage в образе, pgvector в compute v14/v17 (`vector.control`).
 
 ## Процедура смены пина
 

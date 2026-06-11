@@ -26,6 +26,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"oltp.molnett.org/neon-operator/test/fixtures"
 	"oltp.molnett.org/neon-operator/test/utils"
 )
 
@@ -52,7 +53,18 @@ var (
 	// is skipped. Only enforced for pods whose image came through a real registry pull — sideloaded
 	// (kind load) images report an import-generated imageID, not the registry digest.
 	e2eNeonDigest    = digestFor(e2eNeonImage, defaultNeonImage, "E2E_NEON_DIGEST", defaultNeonDigest)
-	e2eComputeDigest = digestFor(e2eComputeImageTemplate, defaultComputeImageTemplate, "E2E_COMPUTE_DIGEST", defaultComputeDigest)
+	e2eComputeDigest = digestFor(e2eComputeImageTemplate, defaultComputeImageTemplate, "E2E_COMPUTE_DIGEST",
+		defaultComputeDigests[fixtures.DefaultPGVersion])
+
+	// Per-major manifest digests of the default own-build compute images (docs/upstream-pin.md):
+	// the images of the matrix differ ONLY by PG major, so a single constant cannot describe them —
+	// a non-17 lifecycle run would false-RED against the v17 digest.
+	defaultComputeDigests = map[int]string{
+		14: "sha256:7509a518d7f94895afd1ce34a6b84f0af167cc047201bba210a708bcf5b6ced9",
+		15: "sha256:15cd532e1cf01aa224dc1cd985c23d535c5f42831779d22d63ee631b0915b3a4",
+		16: "sha256:2e76fb7d039280a3d19e41c0d412426ec7e36f4f41efd2411c52183f31b6199d",
+		17: "sha256:6a8dc5946f40ca0cc1baece05e1fe2cfdf3953dbbf9875f8814eefe0cdf94e53",
+	}
 
 	// E2E_SIDELOAD=auto|always|never overrides the host-local-registry heuristic for deciding
 	// which lifecycle images must be docker-pull + kind-load'ed into an ephemeral cluster
@@ -63,8 +75,7 @@ var (
 const (
 	defaultNeonImage            = "localhost:5000/neon-storage:8f60b04"
 	defaultComputeImageTemplate = "localhost:5000/neon-compute-node-v%d:8f60b04"
-	defaultNeonDigest           = "sha256:25c22ee1bc1a8e5dd51ee623c7634c0e4e32cd0af050b94a4b62a17dcc392ddd"
-	defaultComputeDigest        = "sha256:bb0e4135c7a3945a1aef6ce0a6aa220c3f337981852f9bc5441f50915fc9f8ac"
+	defaultNeonDigest           = "sha256:dc8b9d1df446b08b4f2cde1fe6a8e888134def9e65ec1c128b8a68fc03ee0ea3"
 )
 
 func digestFor(image, defaultImage, envKey, defaultDigest string) string {

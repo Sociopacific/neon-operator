@@ -1,0 +1,16 @@
+diff --git a/compute/compute-node.Dockerfile b/compute/compute-node.Dockerfile
+index 6eecb8929..0cbf5ad3d 100644
+--- a/compute/compute-node.Dockerfile
++++ b/compute/compute-node.Dockerfile
+@@ -1868,7 +1868,10 @@ COPY --from=postgis-build /usr/local/pgsql/ /usr/local/pgsql/
+ COPY --from=postgis-build /ext-src/postgis-src /ext-src/postgis-src
+ COPY --from=postgis-build /sfcgal/* /usr
+ COPY --from=plv8-src /ext-src/ /ext-src/
+-COPY --from=h3-pg-src /ext-src/h3-pg-src /ext-src/h3-pg-src
++# h3-pg-src COPY DROPPED (build-patch 0003): de-references the stage whose zachasme/h3-pg tarball
++# wget 404s upstream (supply-chain rot, see patch 0001) so --target extension-tests builds again.
++# NOTE for contract tests: docker-compose/test_extensions_upgrade.sh still lists h3 and will fail
++# at runtime until its list drops h3 (input for task 0.7).
+ COPY --from=postgresql-unit-src /ext-src/ /ext-src/
+ COPY --from=pgvector-src /ext-src/ /ext-src/
+ COPY --from=pgjwt-src /ext-src/ /ext-src/
