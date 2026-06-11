@@ -9,6 +9,10 @@ NEON_SRC="${NEON_SRC:-/home/sociopacific/neon-pin}"
 NEON_PIN="${NEON_PIN:-8f60b04da47ffefe0e52bda2440134b42874eb75}"
 OUT_DIR="${OUT_DIR:-$HOME/neon-bundles/${NEON_PIN:0:7}}"
 
+# L2-замок — общий с build.sh (оба трогают worktree/.git/modules; 0.3c)
+exec {pinlock}>/var/lock/neon-pin.lock
+flock -w "${LOCK_WAIT:-1800}" "$pinlock" || { echo "ERROR: /var/lock/neon-pin.lock занят"; exit 1; }
+
 git -C "$NEON_SRC" rev-parse --git-dir >/dev/null 2>&1 || { echo "ERROR: pin source not a git tree at $NEON_SRC"; exit 1; }
 HEAD_SHA="$(git -C "$NEON_SRC" rev-parse HEAD)"
 [ "$HEAD_SHA" = "$NEON_PIN" ] || { echo "ERROR: worktree HEAD != pin ($HEAD_SHA)"; exit 1; }

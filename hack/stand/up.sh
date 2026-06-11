@@ -17,6 +17,10 @@ KCTX="kind-$CLUSTER"
 export PATH="$HOME/.local/bin:$PATH"
 k() { kubectl --context "$KCTX" "$@"; }
 
+# L1-замок СТЕНДА в самом инструменте (0.3c: ночной гейт не должен интерлививаться с ручным up/down)
+exec {standlock}>/var/lock/neon-stand.lock
+flock -w 600 "$standlock" || { echo "ERROR: /var/lock/neon-stand.lock занят (гейт/другой up-down?)"; exit 1; }
+
 # --- preconditions ---
 for bin in docker kind kubectl; do
   command -v "$bin" >/dev/null 2>&1 || { echo "ERROR: '$bin' not found in PATH" >&2; exit 1; }
@@ -31,12 +35,38 @@ s_sk=$(grep AWS_SECRET_ACCESS_KEY "$DIR/secrets.yaml" | grep -oE '[0-9a-f]{64}' 
 { [ -n "$g_ak" ] && [ "$g_ak" = "$s_ak" ]; } || { echo "ERROR: access key differs garage.yaml vs secrets.yaml" >&2; exit 1; }
 { [ -n "$g_sk" ] && [ "$g_sk" = "$s_sk" ]; } || { echo "ERROR: secret key differs garage.yaml vs secrets.yaml" >&2; exit 1; }
 
-# --- local registry (own-build образы 0.3a): создать если отсутствует ---
+# --- local registry (own-build образы 0.3a): биндинг ТОЛЬКО 127.0.0.1 (0.3c: 0.0.0.0 отдавал
+# --- запись в registry всей LAN — supply-chain дыра own-build; kind-зеркало ходит по docker-сети
+# --- neon-registry:5000 и от биндинга не зависит). Несоответствие биндинга ⇒ пересоздание
+# --- (named volume переживает).
+current_bind="$(docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{.HostIp}}{{end}}{{end}}' "$REGISTRY_NAME" 2>/dev/null || true)"
+if [ "$(docker inspect -f '{{.State.Running}}' "$REGISTRY_NAME" 2>/dev/null || true)" = "true" ] && [ "$current_bind" != "127.0.0.1" ]; then
+  echo "Registry '$REGISTRY_NAME' слушает '$current_bind' вместо 127.0.0.1 — пересоздаю (том сохраняется)..."
+  docker rm -f "$REGISTRY_NAME" >/dev/null
+fi
+# Сеть: ТОЛЬКО kind (не default bridge): на bridge живут посторонние контейнеры этого хоста
+# (vllm-bench и будущие) с анонимной записью в registry — канонические артефакты пина должны быть
+# недоступны для записи co-tenant'ам (ревью 0.3c F6). Остаточные писатели: хост (127.0.0.1) и
+# поды/узлы stand-кластера через kind-сеть — это наш собственный периметр, фиксируется честно.
+docker network inspect kind >/dev/null 2>&1 || docker network create kind >/dev/null
+if [ "$(docker inspect -f '{{.State.Running}}' "$REGISTRY_NAME" 2>/dev/null || true)" = "true" ] \
+   && docker inspect -f '{{json .NetworkSettings.Networks}}' "$REGISTRY_NAME" | grep -q '"bridge"'; then
+  echo "Registry '$REGISTRY_NAME' висит на default bridge — пересоздаю в сети kind (том сохраняется)..."
+  docker rm -f "$REGISTRY_NAME" >/dev/null
+fi
 if [ "$(docker inspect -f '{{.State.Running}}' "$REGISTRY_NAME" 2>/dev/null || true)" != "true" ]; then
-  echo "Starting registry '$REGISTRY_NAME' on :$REGISTRY_PORT (named volume neon-registry-data)..."
-  docker run -d --restart=always -p "${REGISTRY_PORT}:5000" \
+  echo "Starting registry '$REGISTRY_NAME' on 127.0.0.1:$REGISTRY_PORT (named volume neon-registry-data, network kind)..."
+  docker rm -f "$REGISTRY_NAME" >/dev/null 2>&1 || true
+  docker run -d --restart=always --network kind -p "127.0.0.1:${REGISTRY_PORT}:5000" \
     -v neon-registry-data:/var/lib/registry --name "$REGISTRY_NAME" registry:2
 fi
+# readiness: свежесозданный контейнер не мгновенно слушает — ассерт тегов без ожидания ловит
+# connection refused и валит up.sh ДО подключения registry к kind-сети (найдено тестом 0.3c)
+for i in $(seq 1 30); do
+  curl -fsS "http://localhost:${REGISTRY_PORT}/v2/" >/dev/null 2>&1 && break
+  [ "$i" -eq 30 ] && { echo "ERROR: registry не отвечает на /v2/ за 30с" >&2; exit 1; }
+  sleep 1
+done
 
 # --- ассерт: own-build образы пина присутствуют в registry (пустой registry = молчаливо мёртвый стенд) ---
 PIN_TAG="${PIN_TAG:-8f60b04}"

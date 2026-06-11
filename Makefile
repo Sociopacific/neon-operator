@@ -99,6 +99,10 @@ test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Epheme
 		cleanup() { restore_kustomization; }; \
 	fi; \
 	trap cleanup EXIT; \
+	lock="/var/lock/neon-kind-$(KIND_CLUSTER).lock"; \
+	[ "$(KIND_CLUSTER)" = "neon-stand" ] && lock=/var/lock/neon-stand.lock; \
+	exec 8>"$$lock"; \
+	flock -w 1800 8 || { echo "ERROR: $$lock занят >30м (конкурентный прогон на этом кластере)"; exit 1; }; \
 	tmpdir=$$(mktemp -d); \
 	export KUBECONFIG="$$tmpdir/kubeconfig"; \
 	$(KIND) export kubeconfig --name $(KIND_CLUSTER) --kubeconfig "$$KUBECONFIG"; \

@@ -15,6 +15,11 @@ REPUSH="${REPUSH:-0}"                                 # 1 = разрешить �
 CHECK_EXT_TESTS="${CHECK_EXT_TESTS:-0}"               # 1 = собрать --target extension-tests (v17)
 PATCHES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/patches" && pwd)"
 
+# L2-замок: build мутирует pin-worktree (патчи) и .git/modules (submodule update) — конкурентный
+# читатель (сверка 0.5, bundle.sh) или вторая сборка видят несогласованное состояние (0.3c).
+exec {pinlock}>/var/lock/neon-pin.lock
+flock -w "${LOCK_WAIT:-1800}" "$pinlock" || { echo "ERROR: /var/lock/neon-pin.lock занят (конкурентная сборка/bundle?)"; exit 1; }
+
 # pin source может быть git-worktree (тогда .git — файл-указатель, не директория)
 git -C "$NEON_SRC" rev-parse --git-dir >/dev/null 2>&1 || { echo "ERROR: pin source not a git tree at $NEON_SRC (set NEON_SRC)"; exit 1; }
 cd "$NEON_SRC"

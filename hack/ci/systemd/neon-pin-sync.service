@@ -1,0 +1,8 @@
+[Unit]
+Description=neon-ci: 3-way pin digest/gitlink sync check
+
+[Service]
+Type=oneshot
+# wedged job не имеет права держать замок вечно (ревью 0.3c F1)
+RuntimeMaxSec=900
+ExecStart=%h/neon-operator/hack/ci/check-pin-sync.sh

@@ -1,0 +1,9 @@
+[Unit]
+Description=neon-ci: nightly e2e gate
+
+[Timer]
+OnCalendar=*-*-* 06:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

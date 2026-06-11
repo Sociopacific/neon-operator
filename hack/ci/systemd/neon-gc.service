@@ -1,0 +1,8 @@
+[Unit]
+Description=neon-ci: weekly buildx cache GC to budget
+
+[Service]
+Type=oneshot
+# wedged job не имеет права держать замок вечно (ревью 0.3c F1)
+RuntimeMaxSec=1800
+ExecStart=%h/neon-operator/hack/ci/gc-cache.sh

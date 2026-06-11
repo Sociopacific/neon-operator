@@ -1,0 +1,9 @@
+[Unit]
+Description=neon-ci: nightly pin sync check
+
+[Timer]
+OnCalendar=*-*-* 06:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

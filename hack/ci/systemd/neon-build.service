@@ -1,0 +1,11 @@
+[Unit]
+Description=neon-ci: on-demand own-build round (never repushes; start manually)
+
+[Service]
+Type=oneshot
+# wedged job не имеет права держать замок вечно (ревью 0.3c F1)
+RuntimeMaxSec=21600
+ExecStart=%h/neon-operator/hack/ci/run-build.sh
+CPUWeight=50
+Nice=10
+IOWeight=50

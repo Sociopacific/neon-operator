@@ -1,0 +1,10 @@
+[Unit]
+Description=neon-ci: e2e gate on the dev stand (L1-locked, skips if busy)
+
+[Service]
+Type=oneshot
+# wedged job не имеет права держать замок вечно (ревью 0.3c F1)
+RuntimeMaxSec=5400
+ExecStart=%h/neon-operator/hack/ci/run-gate.sh
+CPUWeight=50
+Nice=10
