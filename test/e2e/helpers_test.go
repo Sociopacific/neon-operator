@@ -31,6 +31,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/config"
 
 	neonv1alpha1 "oltp.molnett.org/neon-operator/api/v1alpha1"
+	"oltp.molnett.org/neon-operator/specs/storagebroker"
+	"oltp.molnett.org/neon-operator/specs/storagecontroller"
+	"oltp.molnett.org/neon-operator/test/fixtures"
 	testutils "oltp.molnett.org/neon-operator/test/utils"
 	"oltp.molnett.org/neon-operator/utils"
 )
@@ -114,6 +117,98 @@ func ensureGarageBucket(ns string) {
 		g.Expect(err).NotTo(HaveOccurred(), "garage bucket %q not present yet: %s", lifecycleBucket, out)
 		g.Expect(out).To(ContainSubstring(lifecycleBucket), "bucket info did not name the bucket")
 	}, lifecycleAvailableTimeout, lifecyclePollInterval).Should(Succeed())
+}
+
+// lifecycleComputeImage renders the compute image template for the lifecycle PG version,
+// mirroring the operator's resolveComputeImage (internal/controller, not importable from here).
+func lifecycleComputeImage() string {
+	Expect(strings.Count(e2eComputeImageTemplate, "%d")).To(Equal(1),
+		"E2E_COMPUTE_IMAGE must contain exactly one %%d (the PG major), got %q", e2eComputeImageTemplate)
+	return fmt.Sprintf(e2eComputeImageTemplate, fixtures.DefaultPGVersion)
+}
+
+// assertLifecycleImages proves the gate ran on the intended images: every Neon component pod must
+// run exactly the expected ref — a green run on a silently-wrong image (e.g. a CRD default) would
+// void the own-build gate. Where the image came through a real registry pull (BYO mirror or a
+// public registry), the imageID must also carry the expected manifest digest: tags are mutable,
+// and a rebuild pushed over the same tag + PullIfNotPresent node caches would otherwise keep the
+// gate green on stale binaries. Sideloaded images report import-generated imageIDs — digest check
+// is skipped for them. All imageIDs (incl. init containers) are logged for provenance.
+func assertLifecycleImages(ctx context.Context, cli client.Client, ns string) {
+	expected := []struct {
+		selector map[string]string
+		count    int
+		image    string
+		digest   string
+	}{
+		{map[string]string{"molnett.org/component": "pageserver", "molnett.org/cluster": lifecycleClusterName}, 1, e2eNeonImage, e2eNeonDigest},
+		{map[string]string{"molnett.org/component": "safekeeper", "molnett.org/cluster": lifecycleClusterName}, len(lifecycleSafekeeperIDs), e2eNeonImage, e2eNeonDigest},
+		{map[string]string{"app.kubernetes.io/name": storagecontroller.Name(lifecycleClusterName)}, 1, e2eNeonImage, e2eNeonDigest},
+		{map[string]string{"app.kubernetes.io/name": storagebroker.Name(lifecycleClusterName)}, 1, e2eNeonImage, e2eNeonDigest},
+		{map[string]string{"molnett.org/component": "compute", "molnett.org/branch": lifecycleBranchName}, 1, lifecycleComputeImage(), e2eComputeDigest},
+	}
+	for _, exp := range expected {
+		pods := &corev1.PodList{}
+		Expect(cli.List(ctx, pods, client.InNamespace(ns), client.MatchingLabels(exp.selector))).To(Succeed())
+		Expect(pods.Items).To(HaveLen(exp.count), "unexpected pod count for selector %v", exp.selector)
+		checkDigest := exp.digest != "" && (byoCluster || !needsSideload(exp.image))
+		for _, pod := range pods.Items {
+			// every Neon component pod runs its binary in a single (non-init) container
+			Expect(pod.Spec.Containers).To(HaveLen(1), "pod %s has unexpected extra containers", pod.Name)
+			Expect(pod.Spec.Containers[0].Image).To(Equal(exp.image),
+				"pod %s runs the wrong image", pod.Name)
+			for _, st := range append(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses...) {
+				_, _ = fmt.Fprintf(GinkgoWriter, "image provenance: pod=%s container=%s image=%s imageID=%s\n",
+					pod.Name, st.Name, st.Image, st.ImageID)
+			}
+			if checkDigest {
+				Expect(pod.Status.ContainerStatuses).NotTo(BeEmpty(), "pod %s has no container status", pod.Name)
+				Expect(pod.Status.ContainerStatuses[0].ImageID).To(HaveSuffix(exp.digest),
+					"pod %s imageID does not carry the expected manifest digest — stale node cache "+
+						"or a rebuild pushed over the tag? (expected %s)", pod.Name, exp.digest)
+			}
+		}
+	}
+}
+
+// imageEraConfigMapName marks which image era produced the stand's accumulated remote state
+// (storcon DB rows and Garage S3 objects outlive e2e runs as long as the stand pods live).
+const imageEraConfigMapName = "neon-e2e-image-era"
+
+// assertImageEra fails fast when this run's images differ from the era that wrote the stand's
+// remote state: cross-era state is not guaranteed compatible, and a red gate on mixed state would
+// be misread as a pin regression. The marker lives in the cluster, so a stand reset
+// (down.sh && up.sh) clears it together with the state it describes.
+func assertImageEra(ns string) {
+	era := e2eNeonImage + " " + e2eComputeImageTemplate
+	out, err := testutils.Run(exec.Command("kubectl", "get", "configmap", imageEraConfigMapName,
+		"-n", ns, "-o", "jsonpath={.data.era}"))
+	if err == nil && strings.TrimSpace(out) != "" && strings.TrimSpace(out) != era {
+		Fail(fmt.Sprintf("stand image era changed: existing state was written by %q, this run uses %q — "+
+			"reset the stand (hack/stand/down.sh && hack/stand/up.sh) or rerun with the previous refs",
+			strings.TrimSpace(out), era))
+	}
+}
+
+func recordImageEra(ns string) {
+	era := e2eNeonImage + " " + e2eComputeImageTemplate
+	_, _ = testutils.Run(exec.Command("kubectl", "delete", "configmap", imageEraConfigMapName,
+		"-n", ns, "--ignore-not-found"))
+	out, err := testutils.Run(exec.Command("kubectl", "create", "configmap", imageEraConfigMapName,
+		"-n", ns, "--from-literal=era="+era))
+	Expect(err).NotTo(HaveOccurred(), "failed to record image era: %s", out)
+}
+
+// deleteLifecyclePVCs removes the PVCs the lifecycle StatefulSets leave behind
+// (volumeClaimTemplates survive both STS deletion and the ownerRef GC cascade by design). Local
+// pageserver/safekeeper state must not leak across runs: after an image-era switch (e.g. public
+// neon:8463 → own-build pin) the on-disk format written by one era is not guaranteed readable by
+// the other. Call only after waitLifecycleChildrenGone — deleting PVCs under live pods wedges them.
+func deleteLifecyclePVCs(ns string) {
+	out, err := testutils.Run(exec.Command("kubectl", "delete", "pvc",
+		"-l", "molnett.org/cluster="+lifecycleClusterName,
+		"-n", ns, "--ignore-not-found", "--wait=true", "--timeout=120s"))
+	Expect(err).NotTo(HaveOccurred(), "failed to delete lifecycle PVCs: %s", out)
 }
 
 // deleteLifecycleCRs deletes the lifecycle test's CRs bottom-up by their exact names — never

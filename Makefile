@@ -92,10 +92,13 @@ setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist (BYO
 .PHONY: test-e2e
 test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Ephemeral Kind cluster by default; E2E_BYO_CLUSTER=true to keep an existing one.
 	@set -e; \
+	restore_kustomization() { git checkout -- config/manager/kustomization.yaml 2>/dev/null || true; }; \
 	if [ "$(E2E_BYO_CLUSTER)" != "true" ]; then \
-		cleanup() { $(MAKE) cleanup-test-e2e; }; \
-		trap cleanup EXIT; \
+		cleanup() { restore_kustomization; $(MAKE) cleanup-test-e2e; }; \
+	else \
+		cleanup() { restore_kustomization; }; \
 	fi; \
+	trap cleanup EXIT; \
 	tmpdir=$$(mktemp -d); \
 	export KUBECONFIG="$$tmpdir/kubeconfig"; \
 	$(KIND) export kubeconfig --name $(KIND_CLUSTER) --kubeconfig "$$KUBECONFIG"; \

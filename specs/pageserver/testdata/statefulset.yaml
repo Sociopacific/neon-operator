@@ -56,7 +56,7 @@ spec:
               key: AWS_ENDPOINT_URL
               name: test-cluster-bucket-creds
         image: neondatabase/neon:8463
-        imagePullPolicy: Always
+        imagePullPolicy: IfNotPresent
         name: pageserver
         ports:
         - containerPort: 6400
@@ -81,7 +81,8 @@ spec:
         command:
         - /bin/sh
         - -c
-        image: busybox:latest
+        image: busybox:1.37
+        imagePullPolicy: IfNotPresent
         name: setup-config
         resources: {}
         volumeMounts:

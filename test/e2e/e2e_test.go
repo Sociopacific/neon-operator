@@ -142,6 +142,7 @@ var _ = Describe("Manager", Ordered, func() {
 		By("deleting lifecycle custom resources bottom-up")
 		deleteLifecycleCRs(namespace)
 		waitLifecycleChildrenGone(context.Background(), newE2EClient(), namespace)
+		deleteLifecyclePVCs(namespace)
 
 		if byoCluster {
 			By("BYO cluster: leaving the operator, CRDs, namespace and stand infra in place")
@@ -354,12 +355,16 @@ var _ = Describe("Manager", Ordered, func() {
 			ctx := context.Background()
 			cli := newE2EClient()
 
+			By("checking the stand's remote state belongs to this image era")
+			assertImageEra(namespace)
+
 			// Converge from a dirty start: if a previous run was hard-killed (go-test timeout,
 			// SIGKILL, host crash), its AfterAll never ran and the CRs below would hit
 			// AlreadyExists. Deleting leftovers first makes the suite self-healing on the stand.
 			By("pre-cleaning lifecycle leftovers from any hard-killed previous run")
 			deleteLifecycleCRs(namespace)
 			waitLifecycleChildrenGone(ctx, cli, namespace)
+			deleteLifecyclePVCs(namespace)
 
 			By("applying the stand infra manifests (Garage, storcon Postgres, secrets)")
 			createInfra()
@@ -369,8 +374,10 @@ var _ = Describe("Manager", Ordered, func() {
 			By("asserting the Garage bucket exists")
 			ensureGarageBucket(namespace)
 
-			By("creating Cluster")
+			By("creating Cluster pinned to the gate images")
 			cluster := fixtures.NewCluster(lifecycleClusterName, namespace)
+			cluster.Spec.NeonImage = e2eNeonImage
+			cluster.Spec.ComputeImage = e2eComputeImageTemplate
 			Expect(cli.Create(ctx, cluster)).To(Succeed())
 			waitForCRAvailable(ctx, cli, cluster)
 
@@ -403,6 +410,12 @@ var _ = Describe("Manager", Ordered, func() {
 
 			By("running SELECT 1 against the compute pod")
 			execSelectOne(namespace, podName)
+
+			By("verifying every Neon component pod runs the expected gate image")
+			assertLifecycleImages(ctx, cli, namespace)
+
+			By("recording the image era of the stand's remote state")
+			recordImageEra(namespace)
 		})
 	})
 })

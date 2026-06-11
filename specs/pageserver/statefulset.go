@@ -80,9 +80,12 @@ func podSpec(ps *v1alpha1.Pageserver, image, serviceName string) corev1.PodSpec 
 		},
 		InitContainers: []corev1.Container{
 			{
-				Name:    "setup-config",
-				Image:   "busybox:latest",
-				Command: []string{"/bin/sh", "-c"},
+				Name: "setup-config",
+				// pinned tag + IfNotPresent: a :latest tag defaults to PullAlways, making every
+				// pod start depend on docker.io availability even with the image cached on-node
+				Image:           "busybox:1.37",
+				ImagePullPolicy: corev1.PullIfNotPresent,
+				Command:         []string{"/bin/sh", "-c"},
 				Args: []string{
 					fmt.Sprintf(initScript,
 						ps.Spec.ID,
@@ -99,7 +102,7 @@ func podSpec(ps *v1alpha1.Pageserver, image, serviceName string) corev1.PodSpec 
 			{
 				Name:            "pageserver",
 				Image:           image,
-				ImagePullPolicy: corev1.PullAlways,
+				ImagePullPolicy: corev1.PullIfNotPresent,
 				Command:         []string{"/usr/local/bin/pageserver"},
 				Ports: []corev1.ContainerPort{
 					{ContainerPort: 6400},
