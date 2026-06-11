@@ -50,10 +50,14 @@ spec:
             description: spec defines the desired state of Branch
             properties:
               pgVersion:
-                description: |-
-                  PGVersion specifies the PostgreSQL version to use for the branch.
-                  kubebuilder:validation:Enum=14;15;16;17
-                  kubebuilder:default:=17
+                default: 17
+                description: PGVersion specifies the PostgreSQL version to use for
+                  the branch.
+                enum:
+                - 14
+                - 15
+                - 16
+                - 17
                 type: integer
               projectID:
                 description: The ID of the Project this Branch belongs to

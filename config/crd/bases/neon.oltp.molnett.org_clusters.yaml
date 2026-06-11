@@ -63,10 +63,22 @@ spec:
                     type: string
                 type: object
                 x-kubernetes-map-type: atomic
-              defaultPGVersion:
+              computeImage:
+                default: neondatabase/compute-node-v%d
                 description: |-
-                  Default PostgreSQL version to use if no version is specified in projects.
-                  kubebuilder:validation:Enum=14;15;16;17
+                  The compute-node image template; %d is substituted with the branch's PostgreSQL major version.
+                  Pin to the same registry+tag as NeonImage when using your own builds.
+                  Must contain exactly one %d verb and no other % verbs.
+                pattern: ^[^%]*%d[^%]*$
+                type: string
+              defaultPGVersion:
+                description: Default PostgreSQL version to use if no version is specified
+                  in projects.
+                enum:
+                - 14
+                - 15
+                - 16
+                - 17
                 type: integer
               neonImage:
                 default: neondatabase/neon:8463

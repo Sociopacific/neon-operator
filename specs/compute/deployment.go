@@ -12,7 +12,7 @@ import (
 	neonv1alpha1 "oltp.molnett.org/neon-operator/api/v1alpha1"
 )
 
-func Deployment(branch *neonv1alpha1.Branch, project *neonv1alpha1.Project) *appsv1.Deployment {
+func Deployment(branch *neonv1alpha1.Branch, project *neonv1alpha1.Project, computeImage string) *appsv1.Deployment {
 	deploymentName := fmt.Sprintf("%s-compute-node", branch.Name)
 
 	labels := map[string]string{
@@ -57,7 +57,7 @@ func Deployment(branch *neonv1alpha1.Branch, project *neonv1alpha1.Project) *app
 					Containers: []corev1.Container{
 						{
 							Name:  "compute-node",
-							Image: fmt.Sprintf("neondatabase/compute-node-v%d", branch.Spec.PGVersion),
+							Image: computeImage,
 							Command: []string{
 								"bash",
 								"-c",

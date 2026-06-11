@@ -14,6 +14,7 @@ const (
 	DefaultPGVersion      = 17
 	DefaultNumSafekeepers = uint8(3)
 	DefaultNeonImage      = "neondatabase/neon:8463"
+	DefaultComputeImage   = "neondatabase/compute-node-v%d"
 	DefaultStorageSize    = "1Gi"
 )
 
@@ -27,6 +28,7 @@ func NewCluster(name, namespace string) *neonv1alpha1.Cluster {
 			NumSafekeepers:   DefaultNumSafekeepers,
 			DefaultPGVersion: DefaultPGVersion,
 			NeonImage:        DefaultNeonImage,
+			ComputeImage:     DefaultComputeImage,
 			BucketCredentialsSecret: &corev1.SecretReference{
 				Name:      name + "-bucket-creds",
 				Namespace: namespace,

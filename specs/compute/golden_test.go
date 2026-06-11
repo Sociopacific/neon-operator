@@ -23,7 +23,7 @@ func TestSpecs(t *testing.T) {
 		name string
 		obj  any
 	}{
-		{"deployment", compute.Deployment(branch, project)},
+		{"deployment", compute.Deployment(branch, project, "neondatabase/compute-node-v17")},
 		{"admin_service", compute.AdminService(branch, project)},
 		{"postgres_service", compute.PostgresService(branch, project)},
 	}

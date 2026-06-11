@@ -28,8 +28,8 @@ type BranchSpec struct {
 	TimelineID string `json:"timelineID"`
 
 	// PGVersion specifies the PostgreSQL version to use for the branch.
-	// kubebuilder:validation:Enum=14;15;16;17
-	// kubebuilder:default:=17
+	// +kubebuilder:validation:Enum=14;15;16;17
+	// +kubebuilder:default:=17
 	PGVersion int `json:"pgVersion"`
 
 	// The ID of the Project this Branch belongs to

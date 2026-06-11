@@ -29,12 +29,20 @@ type ClusterSpec struct {
 	NumSafekeepers uint8 `json:"numSafekeepers"`
 
 	// Default PostgreSQL version to use if no version is specified in projects.
-	// kubebuilder:validation:Enum=14;15;16;17
+	// +kubebuilder:validation:Enum=14;15;16;17
 	DefaultPGVersion int `json:"defaultPGVersion"`
 
 	// The default Neon image to use for all neon-specific resources.
 	// +kubebuilder:default:="neondatabase/neon:8463"
 	NeonImage string `json:"neonImage"`
+
+	// The compute-node image template; %d is substituted with the branch's PostgreSQL major version.
+	// Pin to the same registry+tag as NeonImage when using your own builds.
+	// Must contain exactly one %d verb and no other % verbs.
+	// +kubebuilder:default:="neondatabase/compute-node-v%d"
+	// +kubebuilder:validation:Pattern=`^[^%]*%d[^%]*$`
+	// +optional
+	ComputeImage string `json:"computeImage,omitempty"`
 
 	// Reference to a Secret containing credentials for accessing a storage bucket.
 	BucketCredentialsSecret *corev1.SecretReference `json:"bucketCredentialsSecret"`

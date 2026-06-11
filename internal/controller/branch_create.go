@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -18,6 +19,19 @@ import (
 	"oltp.molnett.org/neon-operator/specs/compute"
 	"oltp.molnett.org/neon-operator/utils"
 )
+
+// resolveComputeImage renders the Cluster's compute-image template (exactly one %d — the
+// branch's PostgreSQL major) into a concrete image ref; guards both before and after Sprintf.
+func resolveComputeImage(template string, pgVersion int) (string, error) {
+	if strings.Count(template, "%d") != 1 || strings.Contains(strings.ReplaceAll(template, "%d", ""), "%") {
+		return "", fmt.Errorf("invalid computeImage template %q: must contain exactly one %%d and no other %% verbs", template)
+	}
+	image := fmt.Sprintf(template, pgVersion)
+	if strings.Contains(image, "%!") {
+		return "", fmt.Errorf("computeImage template %q produced an invalid image %q", template, image)
+	}
+	return image, nil
+}
 
 func (r *BranchReconciler) createBranchResources(ctx context.Context, branch *neonv1alpha1.Branch, project *neonv1alpha1.Project) error {
 	log := logf.FromContext(ctx)
@@ -105,7 +119,15 @@ func (r *BranchReconciler) reconcileConfigMap(ctx context.Context, branch *neonv
 func (r *BranchReconciler) reconcileDeployment(ctx context.Context, branch *neonv1alpha1.Branch, project *neonv1alpha1.Project) error {
 	log := logf.FromContext(ctx)
 
-	intendedDeployment := compute.Deployment(branch, project)
+	cluster, err := r.getCluster(ctx, project.Spec.ClusterName, "neon")
+	if err != nil {
+		return fmt.Errorf("failed to get cluster for compute image: %w", err)
+	}
+	computeImage, err := resolveComputeImage(cluster.Spec.ComputeImage, branch.Spec.PGVersion)
+	if err != nil {
+		return fmt.Errorf("cluster %q: %w", cluster.Name, err)
+	}
+	intendedDeployment := compute.Deployment(branch, project, computeImage)
 
 	var currentDeployment appsv1.Deployment
 	getErr := r.Get(ctx, types.NamespacedName{Name: intendedDeployment.Name, Namespace: branch.Namespace}, &currentDeployment)
@@ -113,7 +135,7 @@ func (r *BranchReconciler) reconcileDeployment(ctx context.Context, branch *neon
 		return fmt.Errorf("failed to get branch Deployment: %w", getErr)
 	}
 
-	err := ctrl.SetControllerReference(branch, intendedDeployment, r.Scheme)
+	err = ctrl.SetControllerReference(branch, intendedDeployment, r.Scheme)
 	if err != nil {
 		return fmt.Errorf("failed to set controller reference for branch Deployment: %w", err)
 	}
