@@ -46,6 +46,9 @@ const metricsServiceName = "neon-controller-manager-metrics-service"
 // metricsRoleBindingName is the name of the RBAC that will be created to allow get the metrics data
 const metricsRoleBindingName = "neon-metrics-binding"
 
+// leaderElectionLeaseName is the manager's LeaderElectionID from cmd/controller/main.go
+const leaderElectionLeaseName = "fef20f4d.oltp.molnett.org"
+
 var _ = Describe("Manager", Ordered, func() {
 	var controllerPodName string
 
@@ -82,14 +85,68 @@ var _ = Describe("Manager", Ordered, func() {
 		)
 		_, err = utils.Run(cmd)
 		Expect(err).NotTo(HaveOccurred(), "Failed to deploy the controller-manager")
+
+		// A previous run's operator pod may still be running — on the BYO stand, or on a leftover
+		// ephemeral cluster whose teardown trap never fired. `kind load` replaces the image under
+		// the same tag without restarting anything, and an unchanged Deployment spec triggers no
+		// rollout — the suite would silently test stale code. Force a fresh pod in every mode
+		// (on a truly fresh cluster this costs one extra pod cycle).
+		By("restarting the controller-manager to pick up the freshly loaded image")
+		cmd = exec.Command("kubectl", "rollout", "restart", "deployment",
+			"-n", namespace, "-l", "control-plane=controller-manager")
+		_, err = utils.Run(cmd)
+		Expect(err).NotTo(HaveOccurred(), "Failed to restart the controller-manager")
+
+		cmd = exec.Command("kubectl", "rollout", "status", "deployment",
+			"-n", namespace, "-l", "control-plane=controller-manager", "--timeout=2m")
+		_, err = utils.Run(cmd)
+		Expect(err).NotTo(HaveOccurred(), "controller-manager rollout did not complete")
+
+		// The previous leader exits without releasing the lease (LeaderElectionReleaseOnCancel is
+		// off), so the fresh pod can sit pre-leadership — controllers not started, reconcile
+		// metrics absent — for up to the lease duration. Wait until the new pod holds the lease
+		// (instant when there is no competing holder).
+		By("waiting for the restarted controller-manager to acquire the leader lease")
+		Eventually(func(g Gomega) {
+			out, err := utils.Run(exec.Command("kubectl", "get", "pods",
+				"-l", "control-plane=controller-manager",
+				"-o", "go-template={{ range .items }}"+
+					"{{ if not .metadata.deletionTimestamp }}"+
+					"{{ .metadata.name }}"+
+					"{{ \"\\n\" }}{{ end }}{{ end }}",
+				"-n", namespace))
+			g.Expect(err).NotTo(HaveOccurred())
+			podNames := utils.GetNonEmptyLines(out)
+			g.Expect(podNames).To(HaveLen(1), "expected exactly 1 non-terminating controller pod")
+
+			holder, err := utils.Run(exec.Command("kubectl", "get", "lease", leaderElectionLeaseName,
+				"-n", namespace, "-o", "jsonpath={.spec.holderIdentity}"))
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(holder).To(HavePrefix(podNames[0]+"_"), "lease still held by %q", holder)
+		}, 2*time.Minute, 2*time.Second).Should(Succeed())
 	})
 
-	// After all tests have been executed, clean up by undeploying the controller, uninstalling CRDs,
-	// and deleting the namespace.
+	// After all tests have been executed, clean up what the suite itself created. The lifecycle CRs
+	// are always deleted (bottom-up, while the operator is still running) so a persistent BYO stand
+	// stays re-runnable; the operator, CRDs, namespace and stand infra are torn down only in
+	// ephemeral mode — on a BYO cluster they are shared state and stay in place.
 	AfterAll(func() {
 		By("cleaning up the curl pod for metrics")
 		cmd := exec.Command("kubectl", "delete", "pod", "curl-metrics", "-n", namespace, "--ignore-not-found", "--wait=false")
 		_, _ = utils.Run(cmd)
+
+		By("cleaning up the metrics ClusterRoleBinding")
+		cmd = exec.Command("kubectl", "delete", "clusterrolebinding", metricsRoleBindingName, "--ignore-not-found")
+		_, _ = utils.Run(cmd)
+
+		By("deleting lifecycle custom resources bottom-up")
+		deleteLifecycleCRs(namespace)
+		waitLifecycleChildrenGone(context.Background(), newE2EClient(), namespace)
+
+		if byoCluster {
+			By("BYO cluster: leaving the operator, CRDs, namespace and stand infra in place")
+			return
+		}
 
 		By("undeploying the controller-manager")
 		cmdCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -187,11 +244,16 @@ var _ = Describe("Manager", Ordered, func() {
 
 		It("should ensure the metrics endpoint is serving metrics", func() {
 			By("creating a ClusterRoleBinding for the service account to allow access to metrics")
-			cmd := exec.Command("kubectl", "create", "clusterrolebinding", metricsRoleBindingName,
+			// delete-then-create keeps this idempotent: a hard-killed previous run skips AfterAll
+			// and would otherwise leave the binding behind, failing the next run on AlreadyExists.
+			cmd := exec.Command("kubectl", "delete", "clusterrolebinding", metricsRoleBindingName, "--ignore-not-found")
+			_, err := utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred(), "Failed to clean up leftover ClusterRoleBinding")
+			cmd = exec.Command("kubectl", "create", "clusterrolebinding", metricsRoleBindingName,
 				"--clusterrole=neon-metrics-reader",
 				fmt.Sprintf("--serviceaccount=%s:%s", namespace, serviceAccountName),
 			)
-			_, err := utils.Run(cmd)
+			_, err = utils.Run(cmd)
 			Expect(err).NotTo(HaveOccurred(), "Failed to create ClusterRoleBinding")
 
 			By("validating that the metrics service is available")
@@ -224,6 +286,12 @@ var _ = Describe("Manager", Ordered, func() {
 			Eventually(verifyMetricsServerStarted).Should(Succeed())
 
 			By("creating the curl-metrics pod to access the metrics endpoint")
+			cmd = exec.Command("kubectl", "delete", "pod", "curl-metrics", "-n", namespace, "--ignore-not-found")
+			_, err = utils.Run(cmd)
+			Expect(err).NotTo(HaveOccurred(), "Failed to clean up leftover curl-metrics pod")
+			// The trailing dot in the URL makes the name absolute: with ndots:5 a 4-dot FQDN goes
+			// through the pod's search list first, and a wildcard-resolving host search domain
+			// (e.g. Cloudflare-proxied *.rollout.bot on the dev host) hijacks it to a public IP.
 			cmd = exec.Command("kubectl", "run", "curl-metrics", "--restart=Never",
 				"--namespace", namespace,
 				"--image=curlimages/curl:latest",
@@ -234,7 +302,7 @@ var _ = Describe("Manager", Ordered, func() {
 							"name": "curl",
 							"image": "curlimages/curl:latest",
 							"command": ["/bin/sh", "-c"],
-							"args": ["curl -v -k -H 'Authorization: Bearer %s' https://%s.%s.svc.cluster.local:8443/metrics"],
+							"args": ["curl -v -k -H 'Authorization: Bearer %s' https://%s.%s.svc.cluster.local.:8443/metrics"],
 							"securityContext": {
 								"readOnlyRootFilesystem": true,
 								"allowPrivilegeEscalation": false,
@@ -286,13 +354,20 @@ var _ = Describe("Manager", Ordered, func() {
 			ctx := context.Background()
 			cli := newE2EClient()
 
-			By("creating MinIO and storage-DB infrastructure")
-			createInfra(ctx, cli, namespace)
-			waitForDeploymentAvailable(ctx, cli, namespace, lifecycleStorageDBName, lifecycleAvailableTimeout)
-			waitForDeploymentAvailable(ctx, cli, namespace, lifecycleMinIOName, lifecycleAvailableTimeout)
+			// Converge from a dirty start: if a previous run was hard-killed (go-test timeout,
+			// SIGKILL, host crash), its AfterAll never ran and the CRs below would hit
+			// AlreadyExists. Deleting leftovers first makes the suite self-healing on the stand.
+			By("pre-cleaning lifecycle leftovers from any hard-killed previous run")
+			deleteLifecycleCRs(namespace)
+			waitLifecycleChildrenGone(ctx, cli, namespace)
 
-			By("creating the MinIO bucket")
-			ensureMinIOBucket(namespace)
+			By("applying the stand infra manifests (Garage, storcon Postgres, secrets)")
+			createInfra()
+			waitForDeploymentAvailable(ctx, cli, namespace, lifecycleStorageDBName, lifecycleAvailableTimeout)
+			waitForDeploymentAvailable(ctx, cli, namespace, lifecycleGarageName, lifecycleAvailableTimeout)
+
+			By("asserting the Garage bucket exists")
+			ensureGarageBucket(namespace)
 
 			By("creating Cluster")
 			cluster := fixtures.NewCluster(lifecycleClusterName, namespace)

@@ -21,12 +21,12 @@ import (
 	. "github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/config"
 
@@ -42,12 +42,9 @@ const (
 	lifecyclePageserverName = "pageserver-e2e"
 	lifecyclePageserverID   = uint64(1)
 
-	lifecycleMinIOName          = "minio-e2e"
-	lifecycleMinIOClientPodName = "minio-mc-e2e"
-	lifecycleMinIOBucket        = "neon-e2e-bucket"
-	lifecycleMinIOAccessKey     = "e2e-access-key"
-	lifecycleMinIOSecretKey     = "e2e-secret-key"
-	lifecycleStorageDBName      = "storage-db-e2e"
+	lifecycleGarageName    = "garage-e2e"
+	lifecycleBucket        = "neon-e2e-bucket"
+	lifecycleStorageDBName = "storage-db-e2e"
 
 	lifecycleExistsTimeout       = 90 * time.Second
 	lifecycleAvailableTimeout    = 4 * time.Minute
@@ -73,120 +70,24 @@ func newE2EClient() client.Client {
 	return cli
 }
 
-func bucketCredsSecret(ns string) *corev1.Secret {
-	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      lifecycleClusterName + "-bucket-creds",
-			Namespace: ns,
-		},
-		Type: corev1.SecretTypeOpaque,
-		StringData: map[string]string{
-			"AWS_ACCESS_KEY_ID":     lifecycleMinIOAccessKey,
-			"AWS_SECRET_ACCESS_KEY": lifecycleMinIOSecretKey,
-			"AWS_REGION":            "us-east-1",
-			"BUCKET_NAME":           lifecycleMinIOBucket,
-			"AWS_ENDPOINT_URL":      fmt.Sprintf("http://%s:9000", lifecycleMinIOName),
-		},
-	}
-}
+// createInfra applies the canonical dev-stand manifests (hack/stand, enumerated once in its
+// kustomization.yaml — shared with up.sh) as the e2e infra fixtures: one source of truth for
+// Garage, the storcon Postgres, and the cluster secrets. kubectl apply is idempotent — a no-op on
+// the stand (BYO), a bootstrap on an ephemeral cluster. The manifests hardcode namespace "neon",
+// which is also this suite's namespace.
+//
+// The generation-aware `rollout status` matters on the live stand: if a manifest drifted since
+// up.sh, the apply starts a RollingUpdate, and a bare AvailableReplicas check would pass against
+// the OLD pod — whose termination moments later wipes the emptyDir-backed S3/storcon state
+// mid-test. rollout status is a no-op when nothing changed.
+func createInfra() {
+	out, err := testutils.Run(exec.Command("kubectl", "apply", "-k", "hack/stand"))
+	Expect(err).NotTo(HaveOccurred(), "failed to apply stand manifests: %s", out)
 
-func storconDBSecret(ns string) *corev1.Secret {
-	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      lifecycleClusterName + "-storcon-db",
-			Namespace: ns,
-		},
-		Type: corev1.SecretTypeOpaque,
-		StringData: map[string]string{
-			"uri": fmt.Sprintf("postgresql://postgres:postgres@%s:5432/postgres?sslmode=disable", lifecycleStorageDBName),
-		},
-	}
-}
-
-func storageDBDeployment(ns string) *appsv1.Deployment {
-	l := map[string]string{"app.kubernetes.io/name": lifecycleStorageDBName}
-	return &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: lifecycleStorageDBName, Namespace: ns, Labels: l},
-		Spec: appsv1.DeploymentSpec{
-			Replicas: ptr.To(int32(1)),
-			Selector: &metav1.LabelSelector{MatchLabels: l},
-			Template: corev1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: l},
-				Spec: corev1.PodSpec{
-					Containers: []corev1.Container{{
-						Name:  "postgres",
-						Image: "postgres:16-alpine",
-						Env: []corev1.EnvVar{
-							{Name: "POSTGRES_USER", Value: "postgres"},
-							{Name: "POSTGRES_PASSWORD", Value: "postgres"},
-							{Name: "POSTGRES_DB", Value: "postgres"},
-						},
-						Ports: []corev1.ContainerPort{{ContainerPort: 5432}},
-					}},
-				},
-			},
-		},
-	}
-}
-
-func storageDBService(ns string) *corev1.Service {
-	l := map[string]string{"app.kubernetes.io/name": lifecycleStorageDBName}
-	return &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: lifecycleStorageDBName, Namespace: ns, Labels: l},
-		Spec: corev1.ServiceSpec{
-			Selector: l,
-			Ports:    []corev1.ServicePort{{Name: "postgres", Port: 5432}},
-		},
-	}
-}
-
-func minioDeployment(ns string) *appsv1.Deployment {
-	l := map[string]string{"app.kubernetes.io/name": lifecycleMinIOName}
-	return &appsv1.Deployment{
-		ObjectMeta: metav1.ObjectMeta{Name: lifecycleMinIOName, Namespace: ns, Labels: l},
-		Spec: appsv1.DeploymentSpec{
-			Replicas: ptr.To(int32(1)),
-			Selector: &metav1.LabelSelector{MatchLabels: l},
-			Template: corev1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: l},
-				Spec: corev1.PodSpec{
-					Containers: []corev1.Container{{
-						Name:  "minio",
-						Image: "minio/minio:latest",
-						Args:  []string{"server", "/data"},
-						Env: []corev1.EnvVar{
-							{Name: "MINIO_ROOT_USER", Value: lifecycleMinIOAccessKey},
-							{Name: "MINIO_ROOT_PASSWORD", Value: lifecycleMinIOSecretKey},
-						},
-						Ports: []corev1.ContainerPort{{ContainerPort: 9000}},
-					}},
-				},
-			},
-		},
-	}
-}
-
-func minioService(ns string) *corev1.Service {
-	l := map[string]string{"app.kubernetes.io/name": lifecycleMinIOName}
-	return &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{Name: lifecycleMinIOName, Namespace: ns, Labels: l},
-		Spec: corev1.ServiceSpec{
-			Selector: l,
-			Ports:    []corev1.ServicePort{{Name: "s3", Port: 9000}},
-		},
-	}
-}
-
-func createInfra(ctx context.Context, cli client.Client, ns string) {
-	for _, obj := range []client.Object{
-		bucketCredsSecret(ns),
-		storconDBSecret(ns),
-		storageDBDeployment(ns),
-		storageDBService(ns),
-		minioDeployment(ns),
-		minioService(ns),
-	} {
-		Expect(cli.Create(ctx, obj)).To(Succeed(), "failed to create %T %s/%s", obj, obj.GetNamespace(), obj.GetName())
+	for _, deploy := range []string{lifecycleGarageName, lifecycleStorageDBName} {
+		out, err := testutils.Run(exec.Command("kubectl", "rollout", "status",
+			"deploy/"+deploy, "-n", "neon", "--timeout=4m"))
+		Expect(err).NotTo(HaveOccurred(), "stand deployment %s did not roll out: %s", deploy, out)
 	}
 }
 
@@ -201,31 +102,71 @@ func waitForDeploymentAvailable(ctx context.Context, cli client.Client, ns, name
 	}, timeout, lifecyclePollInterval).Should(Succeed())
 }
 
-func ensureMinIOBucket(ns string) {
-	_, _ = testutils.Run(exec.Command("kubectl", "delete", "pod", lifecycleMinIOClientPodName,
-		"-n", ns, "--ignore-not-found"))
-
-	cmd := exec.Command(
-		"kubectl", "run", lifecycleMinIOClientPodName,
-		"--restart=Never",
-		"--namespace", ns,
-		"--image=minio/mc:latest",
-		"--command",
-		"--",
-		"/bin/sh", "-c",
-		fmt.Sprintf(
-			"mc alias set local http://%s:9000 %s %s && mc mb -p local/%s",
-			lifecycleMinIOName, lifecycleMinIOAccessKey, lifecycleMinIOSecretKey, lifecycleMinIOBucket,
-		),
-	)
-	_, err := testutils.Run(cmd)
-	Expect(err).NotTo(HaveOccurred(), "failed to start minio bucket bootstrap pod")
-
+// ensureGarageBucket asserts the default bucket exists. Garage's --default-bucket + GARAGE_DEFAULT_*
+// env bootstrap the bucket and static key at boot (no client pod needed); this is a positive
+// readiness gate — rollout status only proves the /health probe, not that the bootstrap finished.
+func ensureGarageBucket(ns string) {
 	Eventually(func(g Gomega) {
-		out, err := testutils.Run(exec.Command("kubectl", "get", "pod", lifecycleMinIOClientPodName,
-			"-n", ns, "-o", "jsonpath={.status.phase}"))
-		g.Expect(err).NotTo(HaveOccurred())
-		g.Expect(out).To(Equal("Succeeded"), "minio bucket bootstrap pod did not succeed")
+		out, err := testutils.Run(exec.Command(
+			"kubectl", "-n", ns, "exec", fmt.Sprintf("deploy/%s", lifecycleGarageName), "--",
+			"/garage", "bucket", "info", lifecycleBucket,
+		))
+		g.Expect(err).NotTo(HaveOccurred(), "garage bucket %q not present yet: %s", lifecycleBucket, out)
+		g.Expect(out).To(ContainSubstring(lifecycleBucket), "bucket info did not name the bucket")
+	}, lifecycleAvailableTimeout, lifecyclePollInterval).Should(Succeed())
+}
+
+// deleteLifecycleCRs deletes the lifecycle test's CRs bottom-up by their exact names — never
+// `--all`: on a shared BYO stand the test owns only what it created. Must run while the operator
+// is still deployed (children are cascade-deleted via ownerRefs; no finalizers in the MVP).
+func deleteLifecycleCRs(ns string) {
+	type step struct{ resource, name string }
+	steps := []step{
+		{"branches.neon.oltp.molnett.org", lifecycleBranchName},
+		{"projects.neon.oltp.molnett.org", lifecycleProjectName},
+		{"pageservers.neon.oltp.molnett.org", lifecyclePageserverName},
+	}
+	for _, id := range lifecycleSafekeeperIDs {
+		steps = append(steps, step{"safekeepers.neon.oltp.molnett.org", fmt.Sprintf("safekeeper-e2e-%d", id)})
+	}
+	steps = append(steps, step{"clusters.neon.oltp.molnett.org", lifecycleClusterName})
+
+	for _, s := range steps {
+		out, err := testutils.Run(exec.Command("kubectl", "delete", s.resource, s.name, "-n", ns,
+			"--ignore-not-found", "--wait=true", "--timeout=120s"))
+		Expect(err).NotTo(HaveOccurred(), "failed to delete %s %s: %s", s.resource, s.name, out)
+	}
+}
+
+// waitLifecycleChildrenGone waits until the ownerRef GC cascade of the deleted CRs has settled.
+// Without it a back-to-back re-run (BYO stand) races the GC: the next run recreates a same-named
+// child just before the previous cascade deletes it. Pageserver/safekeeper/compute children carry
+// molnett.org/cluster; the Cluster's storage-controller/-broker Deployments only carry
+// app.kubernetes.io/name, so those are checked by their well-known names.
+func waitLifecycleChildrenGone(ctx context.Context, cli client.Client, ns string) {
+	byClusterLabel := client.MatchingLabels{"molnett.org/cluster": lifecycleClusterName}
+	namedDeployments := []string{
+		lifecycleClusterName + "-storage-controller",
+		lifecycleClusterName + "-storage-broker",
+	}
+	Eventually(func(g Gomega) {
+		pods := &corev1.PodList{}
+		g.Expect(cli.List(ctx, pods, client.InNamespace(ns), byClusterLabel)).To(Succeed())
+		g.Expect(pods.Items).To(BeEmpty(), "lifecycle pods still terminating")
+
+		deps := &appsv1.DeploymentList{}
+		g.Expect(cli.List(ctx, deps, client.InNamespace(ns), byClusterLabel)).To(Succeed())
+		g.Expect(deps.Items).To(BeEmpty(), "lifecycle deployments still present")
+
+		stss := &appsv1.StatefulSetList{}
+		g.Expect(cli.List(ctx, stss, client.InNamespace(ns), byClusterLabel)).To(Succeed())
+		g.Expect(stss.Items).To(BeEmpty(), "lifecycle statefulsets still present")
+
+		for _, name := range namedDeployments {
+			dep := &appsv1.Deployment{}
+			err := cli.Get(ctx, types.NamespacedName{Name: name, Namespace: ns}, dep)
+			g.Expect(apierrors.IsNotFound(err)).To(BeTrue(), "deployment %s still present (err=%v)", name, err)
+		}
 	}, lifecycleAvailableTimeout, lifecyclePollInterval).Should(Succeed())
 }
 

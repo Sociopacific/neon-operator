@@ -1,0 +1,9 @@
+# Single source of truth for the stand manifest set: applied by BOTH hack/stand/up.sh and the e2e
+# suite's createInfra (test/e2e/helpers_test.go) via `kubectl apply -k`. Add new stand manifests
+# (e.g. the CP database in task 0.6) HERE — never to only one of the two consumers.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - secrets.yaml
+  - garage.yaml
+  - postgres.yaml

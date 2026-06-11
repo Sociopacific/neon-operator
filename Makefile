@@ -63,37 +63,57 @@ test: manifests generate fmt vet setup-envtest ## Run tests.
 
 # TODO(user): To use a different vendor for e2e tests, modify the setup under 'tests/e2e'.
 # The default setup assumes Kind is pre-installed and builds/loads the Manager Docker image locally.
-# CertManager is installed by default; skip with:
-# - CERT_MANAGER_INSTALL_SKIP=true
 KIND_CLUSTER ?= neon-operator-go-test-e2e
+# E2E_BYO_CLUSTER=true runs e2e against a pre-existing (bring-your-own) Kind cluster: the harness
+# neither creates nor deletes it. Used for the dev stand (see test-e2e-stand / hack/stand/up.sh).
+# NOTE: the ephemeral cluster has no registry mirror — own-build images (localhost:5000/*) are only
+# pullable on the stand. Task 0.4b-iii decides how ephemeral mode coexists with own-build fixtures.
+E2E_BYO_CLUSTER ?= false
 
 .PHONY: setup-test-e2e
-setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist
+setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist (BYO: assert it exists)
 	@command -v $(KIND) >/dev/null 2>&1 || { \
 		echo "Kind is not installed. Please install Kind manually."; \
 		exit 1; \
 	}
-	@case "$$($(KIND) get clusters)" in \
-		*"$(KIND_CLUSTER)"*) \
-			echo "Kind cluster '$(KIND_CLUSTER)' already exists. Skipping creation." ;; \
-		*) \
-			echo "Creating Kind cluster '$(KIND_CLUSTER)'..."; \
-			$(KIND) create cluster --name $(KIND_CLUSTER) ;; \
-	esac
+	@if [ "$(E2E_BYO_CLUSTER)" = "true" ]; then \
+		$(KIND) get clusters | grep -qx "$(KIND_CLUSTER)" || { \
+			echo "BYO Kind cluster '$(KIND_CLUSTER)' not found. For the dev stand run: hack/stand/up.sh"; \
+			exit 1; \
+		}; \
+		echo "Using existing (BYO) Kind cluster '$(KIND_CLUSTER)'."; \
+	elif $(KIND) get clusters | grep -qx "$(KIND_CLUSTER)"; then \
+		echo "Kind cluster '$(KIND_CLUSTER)' already exists. Skipping creation."; \
+	else \
+		echo "Creating Kind cluster '$(KIND_CLUSTER)'..."; \
+		$(KIND) create cluster --name $(KIND_CLUSTER); \
+	fi
 
 .PHONY: test-e2e
-test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Expected an isolated environment using Kind.
+test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Ephemeral Kind cluster by default; E2E_BYO_CLUSTER=true to keep an existing one.
 	@set -e; \
-	cleanup() { $(MAKE) cleanup-test-e2e; }; \
-	trap cleanup EXIT; \
+	if [ "$(E2E_BYO_CLUSTER)" != "true" ]; then \
+		cleanup() { $(MAKE) cleanup-test-e2e; }; \
+		trap cleanup EXIT; \
+	fi; \
 	tmpdir=$$(mktemp -d); \
 	export KUBECONFIG="$$tmpdir/kubeconfig"; \
 	$(KIND) export kubeconfig --name $(KIND_CLUSTER) --kubeconfig "$$KUBECONFIG"; \
-	KIND_CLUSTER=$(KIND_CLUSTER) go test ./test/e2e/ -v -ginkgo.v
+	KIND_CLUSTER=$(KIND_CLUSTER) E2E_BYO_CLUSTER=$(E2E_BYO_CLUSTER) go test ./test/e2e/ -v -ginkgo.v -count=1 -timeout=45m
+
+.PHONY: test-e2e-stand
+test-e2e-stand: ## Run the e2e tests against the dev stand (hack/stand) without touching its lifecycle
+	@$(MAKE) test-e2e KIND_CLUSTER=neon-stand E2E_BYO_CLUSTER=true
 
 .PHONY: cleanup-test-e2e
-cleanup-test-e2e: ## Tear down the Kind cluster used for e2e tests
-	@$(KIND) delete cluster --name $(KIND_CLUSTER)
+cleanup-test-e2e: ## Tear down the Kind cluster used for e2e tests (refuses BYO clusters and the stand)
+	@if [ "$(E2E_BYO_CLUSTER)" = "true" ]; then \
+		echo "E2E_BYO_CLUSTER=true: refusing to delete BYO cluster '$(KIND_CLUSTER)'."; \
+	elif [ "$(KIND_CLUSTER)" = "neon-stand" ]; then \
+		echo "Refusing to delete the dev stand 'neon-stand' (use hack/stand/down.sh deliberately)."; \
+	else \
+		$(KIND) delete cluster --name $(KIND_CLUSTER); \
+	fi
 
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter

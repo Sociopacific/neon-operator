@@ -74,10 +74,9 @@ if [ "$(docker inspect -f '{{json .NetworkSettings.Networks.kind}}' "$REGISTRY_N
   docker network connect kind "$REGISTRY_NAME"
 fi
 
-# --- apply stand manifests (idempotent) ---
-k apply -f "$DIR/secrets.yaml"
-k apply -f "$DIR/garage.yaml"
-k apply -f "$DIR/postgres.yaml"
+# --- apply stand manifests (idempotent; kustomization.yaml is the single manifest list,
+# --- shared with the e2e suite's createInfra) ---
+k apply -k "$DIR"
 
 # --- wait for rollout ---
 k -n neon rollout status deploy/garage-e2e --timeout=180s
