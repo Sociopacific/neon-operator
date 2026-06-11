@@ -116,6 +116,10 @@ test-e2e-stand: ## Run the e2e tests against the dev stand (hack/stand) without 
 test-contract: ## Run executable contract tests (E.1) — unmodified own-build proxy vs in-process stub. Needs docker + registry images.
 	go test -tags contract ./test/contract/ -v -count=1 -timeout=10m
 
+.PHONY: bump-pin
+bump-pin: ## Pin-bump orchestrator (RFC E.7). Use --dry-run / --type / --candidate (see hack/ci/bump-pin.sh); ARGS="..." to pass flags.
+	hack/ci/bump-pin.sh $(ARGS)
+
 .PHONY: cleanup-test-e2e
 cleanup-test-e2e: ## Tear down the Kind cluster used for e2e tests (refuses BYO clusters and the stand)
 	@if [ "$(E2E_BYO_CLUSTER)" = "true" ]; then \

@@ -19,7 +19,10 @@ GATE_MAX_AGE_DAYS="${GATE_MAX_AGE_DAYS:-7}"
 
 PIN="$(grep -m1 -oE 'Текущий пин:\*\* `[a-f0-9]{40}`' "$DOC" | grep -oE '[a-f0-9]{40}')"
 [ -n "$PIN" ] || { echo "ERROR: пин не распарсен из $DOC" >&2; ci_status pin-sync fail "doc unparsable"; ci_done; exit 1; }
-TAG="${TAG:-${PIN:0:7}}"
+# Тег образов читается ИЗ дока (не выводится из пина): субмодульный бамп даёт тег `<sha>-pgNN.M`
+# при неизменном монорепо-коммите — деривация ${PIN:0:7} проверяла бы устаревшие образы (ревью 0.7b F1).
+DOC_TAG="$(grep -m1 -oE 'Тег образов own-build:\*\* `[^`]+`' "$DOC" | grep -oE '`[^`]+`' | tr -d '`')"
+TAG="${TAG:-${DOC_TAG:-${PIN:0:7}}}"
 
 fail=0
 err() { echo "DRIFT: $*" >&2; fail=1; }
