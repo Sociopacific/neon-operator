@@ -1,6 +1,6 @@
 # Роадмап разработки
 
-Рабочий план реализации [RFC v1.15](rfc-architecture-v1.15.md). Вехи и выходные критерии — §11 RFC; здесь — их разбивка на фазы и задачи **строго в порядке разработки** (каждая задача опирается только на предыдущие). Ссылки вида §x / D.x / E.x — на разделы, стендовые задачи и контракты RFC.
+Рабочий план реализации [RFC v1.16](rfc-architecture-v1.16.md). Вехи и выходные критерии — §11 RFC; здесь — их разбивка на фазы и задачи **строго в порядке разработки** (каждая задача опирается только на предыдущие). Ссылки вида §x / D.x / E.x — на разделы, стендовые задачи и контракты RFC.
 
 Статусы: `[ ]` не начата · `[~]` в работе · `[x]` готова.
 
@@ -23,7 +23,7 @@
 - [x] 0.4b-ii e2e-харнесс под стенд (входы F1/F2 ревью 0.4a): BYO-cluster режим Makefile-харнесса (`E2E_BYO_CLUSTER`, цель `test-e2e-stand`, двойной guard от сноса стенда); фикстуры `createInfra` = стендовые манифесты через `hack/stand/kustomization.yaml` (apply -k, generation-aware rollout status) — MinIO-дубликат удалён; teardown владеет только своим (CR bottom-up + GC-wait, ns/оператор/инфра остаются в BYO); защита от stale-image/незанятого lease/жёстких абортов. Прогоны: стенд 3/3 + re-run на грязном 3/3 + ephemeral 3/3
 - [x] 0.4b-iii Lifecycle-гейт на own-build ЗАКРЫТ: полный цикл (cluster→PS/SK→project→branch→compute→SELECT 1) зелёный на `localhost:5000/*:8f60b04` в обоих режимах харнесса; e2e пиннит образы через `E2E_NEON_IMAGE`/`E2E_COMPUTE_IMAGE` и ассертит ref + imageID-digest (провенанс = upstream-pin.md, ловит same-tag-перепуш при IfNotPresent-кэшах); вход F1 закрыт sideload'ом (`docker pull`+`kind load` для localhost-refs, ручка `E2E_SIDELOAD`); era-маркер remote-состояния стенда (быстрый fail вместо смешения эр); PVC-герметичность прогонов; попутно вычищены PullAlways у pageserver и busybox:latest (старты подов не зависят от живых реестров). Входы 0.3b: build.sh — отказ от same-tag-перепуша; синхронное обновление digest-дефолтов suite + upstream-pin.md после ребилдов
 - [ ] 0.5 Сверка inferred-фактов **на пине** (`/home/sociopacific/neon-pin`) + дифф против июльской базы (`/home/sociopacific/neon`, 11 коммитов — особо #12899 в auth-пути прокси и #12873 в safekeeper): маршруты и поля proxy↔CP (D.1), публикация верификаторов / store-passwords (D.2), путь reconfigure и reloadability GUC (D.3), Redis-каналы и ClientKey-кодпас (D.19), параметры attach-with-generation (D.16); слом допущений RFC — правка RFC до кода
-- [ ] 0.6 **Стаб-cplane**: минимальный HTTP-сервис нашей стороны контрактов — `get_endpoint_access_control` / `get_role_secret` / `wake_compute` (статические ответы с `server_name`), приёмник `notify-attach`/`notify-safekeepers`, `GET .../spec`. Это (а) fixture исполняемых контракт-тестов E.1–E.3, (б) делает 0.5 и 1.x выполнимыми против живого прокси, (в) фронт-лоадит самый рискованный интеграционный узел (поведение немодифицированного прокси); эволюционирует в 3.3/4.2
+- [ ] 0.6 **Стаб-cplane**: минимальный HTTP-сервис нашей стороны контрактов — `get_endpoint_access_control` (роль-секрет — поле ответа; отдельного `get_role_secret` на пине нет — 0.5) / `wake_compute` (статические ответы с `server_name`), приёмник `notify-attach`/`notify-safekeepers`, `GET .../spec`. Это (а) fixture исполняемых контракт-тестов E.1–E.3, (б) делает 0.5 и 1.x выполнимыми против живого прокси, (в) фронт-лоадит самый рискованный интеграционный узел (поведение немодифицированного прокси); эволюционирует в 3.3/4.2
 - [ ] 0.7 Контракт-тесты E.1–E.3 против стаба+стенда в CI; процедура бампа пина E.7 как CI-job
 - [ ] 0.8 Подать upstream-PR №1 (G.13, в режиме «без ожиданий» — см. 0.2): peer-IP + auth-outcome в контракте proxy↔CP
 
@@ -82,8 +82,8 @@
 Сердце serverless-пути. Порядок внутри фазы жёсткий: auth работает до gate (против always-on compute), gate — до wake-конвейера. (RFC: M2 первая половина, §4, §3.9)
 
 - [ ] 4.1 Redis-шина (`proxyBus`) + деплой прокси-флота (RouterFleet: кэш-флаги, request-timeout T) + L4-фронт с nftables/eBPF per-IP слоем (§3.8, везде — не только bare-metal) + **сервис-auth каркас**: выдача/валидация JWT для всех внутренних RPC, mTLS-скелет между компонентами (E.1/E.2 требуют Bearer уже здесь; фаза 7 потом только доводит покрытие — иначе ретрофит всех RPC)
-- [ ] 4.2 CP-API маршруты прокси (E.1, эволюция стаба 0.6): `get_endpoint_access_control`, `get_role_secret` (+(endpoint,role)-лимиты cache-miss), `wake_compute` с `server_name`; auth-до-wake против always-on compute; Redis-инвалидация при ротации
-- [ ] 4.3 storePasswords reverse-sync: ingestion-путь compute → CP-API (механизм из D.2/0.4), публикация верификаторов из `pg_authid` (§4.1)
+- [ ] 4.2 CP-API маршруты прокси (E.1, эволюция стаба 0.6): `get_endpoint_access_control` (incl. `role_secret`; +(endpoint,role)-лимиты cache-miss), `wake_compute` с `server_name`; auth-до-wake против always-on compute; Redis-инвалидация при ротации
+- [ ] 4.3 storePasswords reverse-sync: ingestion-путь compute → CP-API (механизм из D.2/0.5), публикация верификаторов из `pg_authid` (§4.1)
 - [ ] 4.4 Gate-флот: lease/fence-строки, двухпутевой захват (crash/zombie + добор lock'а), heartbeat SKIP LOCKED, кооперативный ребаланс, fenced job-очередь; chaos D.15
 - [ ] 4.5 Wake-конвейер: транспорт §4.3в (RPC к владельцу, short-poll джоб), admission-лимит с приоритетными классами, anti-flap, дедлайн W; D.21
 - [ ] 4.6 Suspend-конвейер: idle-опрос gate-владельцем (allowlist-порт compute_ctl), SQL-зонд финальной проверки, PAUSE-барьер, `/lfc/offload`+`/terminate` fenced-заданием; D.22
