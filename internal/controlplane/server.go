@@ -21,6 +21,8 @@ type ControlPlane struct {
 	Client         client.Client
 	BindAddr       string
 	ComputeBaseURL string
+	// Stub enables the fixture-mode proxy routes (RFC v1.16 E.1); nil = disabled.
+	Stub *StubConfig
 }
 
 // Start implements manager.Runnable. The manager invokes it after caches sync
@@ -36,7 +38,7 @@ func (cp *ControlPlane) Start(ctx context.Context) error {
 		return fmt.Errorf("controlplane: BindAddr is required")
 	}
 
-	srv := newServer(cp.Log, cp.Client, cp.ComputeBaseURL)
+	srv := newServer(cp.Log, cp.Client, cp.ComputeBaseURL, cp.Stub)
 	httpServer := &http.Server{
 		Addr:              cp.BindAddr,
 		Handler:           srv,
@@ -61,10 +63,10 @@ func (cp *ControlPlane) Start(ctx context.Context) error {
 	}
 }
 
-func newServer(log *slog.Logger, k8sClient client.Client, computeBaseURL string) http.Handler {
+func newServer(log *slog.Logger, k8sClient client.Client, computeBaseURL string, stub *StubConfig) http.Handler {
 	mux := http.NewServeMux()
 
-	addRoutes(mux, log, k8sClient, computeBaseURL)
+	addRoutes(mux, log, k8sClient, computeBaseURL, stub)
 
 	return mux
 }

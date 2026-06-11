@@ -64,6 +64,7 @@ func main() {
 	var enableLeaderElection bool
 	var probeAddr string
 	var controlplaneAddr string
+	var controlplaneStubFixtures string
 	var secureMetrics bool
 	var enableHTTP2 bool
 	var tlsOpts []func(*tls.Config)
@@ -72,6 +73,9 @@ func main() {
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	flag.StringVar(&controlplaneAddr, "controlplane-bind-address", ":8082",
 		"The address the controlplane HTTP endpoints (notify-attach, compute spec) bind to.")
+	flag.StringVar(&controlplaneStubFixtures, "controlplane-stub-fixtures", "",
+		"Path to a JSON StubConfig enabling the fixture-mode proxy routes "+
+			"(get_endpoint_access_control/wake_compute/jwks, RFC E.1). Empty = disabled.")
 	flag.BoolVar(&enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+
 			"Enabling this will ensure there is only one active controller manager.")
@@ -269,10 +273,19 @@ func main() {
 		os.Exit(1)
 	}
 
+	var stubCfg *controlplane.StubConfig
+	if controlplaneStubFixtures != "" {
+		stubCfg, err = controlplane.LoadStubConfig(controlplaneStubFixtures, slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+		if err != nil {
+			setupLog.Error(err, "unable to load controlplane stub fixtures", "path", controlplaneStubFixtures)
+			os.Exit(1)
+		}
+	}
 	if err := mgr.Add(&controlplane.ControlPlane{
 		Log:      slog.New(slog.NewJSONHandler(os.Stdout, nil)),
 		Client:   mgr.GetClient(),
 		BindAddr: controlplaneAddr,
+		Stub:     stubCfg,
 	}); err != nil {
 		setupLog.Error(err, "unable to add controlplane runnable")
 		os.Exit(1)

@@ -49,7 +49,7 @@ func TestNotifyAttach_HappyPathWithFakes(t *testing.T) {
 	mux.Handle("/notify-attach", notifyAttach(createTestLogger(), k8sClient, fakeCompute.URL()))
 
 	body := `{"tenant_id":"test-tenant-123","shards":[{"node_id":1,"shard_number":0}]}`
-	req := httptest.NewRequest(http.MethodPost, "/notify-attach", bytes.NewBufferString(body))
+	req := httptest.NewRequest(http.MethodPut, "/notify-attach", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 

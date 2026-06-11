@@ -16,12 +16,24 @@ func addRoutes(
 	log *slog.Logger,
 	k8sClient client.Client,
 	computeBaseURL string,
+	stub *StubConfig,
 ) {
-	mux.Handle("/compute/api/v2/computes/{compute_id}/spec", logRequests(log, handleComputeSpec(log, k8sClient)))
-	mux.Handle("/healthz", logRequests(log, handleHealthCheck()))
-	mux.Handle("/readyz", logRequests(log, handleHealthCheck()))
-	mux.Handle("/notify-attach", logRequests(log, notifyAttach(log, k8sClient, computeBaseURL)))
-	mux.Handle("/notify-safekeepers", logRequests(log, notifySafekeepers(log, k8sClient, computeBaseURL)))
+	// метод-констрейнты: storcon шлёт PUT (пин compute_hook.rs:675), compute_ctl — GET
+	mux.Handle("GET /compute/api/v2/computes/{compute_id}/spec", logRequests(log, handleComputeSpec(log, k8sClient)))
+	mux.Handle("GET /healthz", logRequests(log, handleHealthCheck()))
+	mux.Handle("GET /readyz", logRequests(log, handleHealthCheck()))
+	mux.Handle("PUT /notify-attach", logRequests(log, notifyAttach(log, k8sClient, computeBaseURL)))
+	mux.Handle("PUT /notify-safekeepers", logRequests(log, notifySafekeepers(log, k8sClient, computeBaseURL)))
+
+	// fixture-режим (RFC v1.16 E.1): маршруты немодифицированного прокси; nil = выключено
+	if stub != nil {
+		mux.Handle("GET /get_endpoint_access_control",
+			logRequests(log, requireBearer(stub.BearerToken, handleGetEndpointAccessControl(log, stub))))
+		mux.Handle("GET /wake_compute",
+			logRequests(log, requireBearer(stub.BearerToken, handleWakeCompute(log, stub))))
+		mux.Handle("GET /endpoints/{endpoint}/jwks",
+			logRequests(log, requireBearer(stub.BearerToken, handleEndpointJWKS(log, stub))))
+	}
 }
 
 type responseWriter struct {
