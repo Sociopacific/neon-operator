@@ -1,0 +1,94 @@
+# Garage v2.3.0 — maintained, lightweight S3-compatible store (replaces archived MinIO) for the dev stand.
+# Single-node; --default-bucket + GARAGE_DEFAULT_* env bootstrap the bucket + static key at boot (no mc pod).
+# CRITICAL: s3_region MUST equal the operator's AWS_REGION (us-east-1) or SigV4 fails (SignatureDoesNotMatch).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: garage-e2e-config
+  namespace: neon
+data:
+  garage.toml: |
+    metadata_dir = "/data/meta"
+    data_dir = "/data/data"
+    db_engine = "sqlite"
+    replication_factor = 1
+    rpc_bind_addr = "[::]:3901"
+    rpc_public_addr = "127.0.0.1:3901"
+    rpc_secret = "3c0e7ac259acaf9836897114b4f9265e6bb45bfdd434170aace696799a2fb830"
+
+    [s3_api]
+    s3_region = "us-east-1"
+    api_bind_addr = "[::]:3900"
+    root_domain = ".s3.garage.local"
+
+    [admin]
+    api_bind_addr = "[::]:3903"
+    admin_token = "roWeOpeWZ9BzijCicCpOUo1+rtd1z69ME9btb/2MBX0="
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: garage-e2e
+  namespace: neon
+  labels:
+    app.kubernetes.io/name: garage-e2e
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: garage-e2e
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: garage-e2e
+    spec:
+      containers:
+        - name: garage
+          image: dxflrs/garage:v2.3.0
+          # image has no ENTRYPOINT (CMD=["/garage","server"]); set full command so args don't replace the binary
+          command: ["/garage"]
+          args: ["server", "--single-node", "--default-bucket"]
+          env:
+            - name: GARAGE_CONFIG_FILE
+              value: /etc/garage.toml
+            - name: GARAGE_DEFAULT_ACCESS_KEY
+              value: "GK6c09d2e4d30300a884ebe5fd"
+            - name: GARAGE_DEFAULT_SECRET_KEY
+              value: "bca5dcd65646b5723c25ccbda9d17f206001547fff08b383bbaaf43d2fd37b4e"
+            - name: GARAGE_DEFAULT_BUCKET
+              value: "neon-e2e-bucket"
+          ports:
+            - { name: s3, containerPort: 3900 }
+            - { name: admin, containerPort: 3903 }
+          volumeMounts:
+            - { name: config, mountPath: /etc/garage.toml, subPath: garage.toml }
+            - { name: data, mountPath: /data }
+          readinessProbe:
+            httpGet: { path: /health, port: admin }
+            initialDelaySeconds: 3
+            periodSeconds: 3
+          # liveness = "process / S3 listener alive", NOT cluster /health (quorum-coupled — a transient blip
+          # would restart and, on emptyDir, WIPE the node). TCP-probe the S3 data port instead.
+          livenessProbe:
+            tcpSocket: { port: s3 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap: { name: garage-e2e-config }
+        # NOTE: emptyDir → any garage pod restart WIPES the bucket AND the static key, then re-bootstraps an
+        # empty bucket. Restarting this pod destroys all S3 data; re-run data-dependent tests from scratch.
+        - name: data
+          emptyDir: {}
+---
+# Service exposes S3 on :9000 -> Garage :3900 so AWS_ENDPOINT_URL=http://garage-e2e:9000 is stable.
+apiVersion: v1
+kind: Service
+metadata:
+  name: garage-e2e
+  namespace: neon
+spec:
+  selector:
+    app.kubernetes.io/name: garage-e2e
+  ports:
+    - { name: s3, port: 9000, targetPort: 3900 }
