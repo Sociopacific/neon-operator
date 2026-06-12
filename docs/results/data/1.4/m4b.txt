@@ -1,0 +1,1 @@
+M4b deep-cold: через 5313 мс клиент получил: psql: error: connection to server on socket "/tmp/pgb-fleet/i201/.s.PGSQL.6432" failed: FATAL:  query_wait_timeout

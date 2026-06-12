@@ -1,0 +1,12 @@
+{
+  "errors_total": 0,
+  "interval": "1s",
+  "n": 1000,
+  "poller_cpu_pct": 2.3177636256985163,
+  "poller_cpu_s": 0.69544,
+  "sweep_max_ms": 7.3403920000000005,
+  "sweep_p50_ms": 3.782605,
+  "sweep_p99_ms": 7.3403920000000005,
+  "sweeps": 30,
+  "wall_s": 30.004785315
+}

@@ -1,0 +1,2 @@
+  лимит 0: named-prepare РАБОТАЕТ
+  лимит 200: named-prepare РАБОТАЕТ

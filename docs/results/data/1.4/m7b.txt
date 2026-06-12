@@ -1,0 +1,2 @@
+  лимит 0 (конкуренция 4 > pool 2): pgbench: error: ERROR:  prepared statement "P_0" already exists
+  лимит 200 (конкуренция 4 > pool 2): tps = 20472.924557 (without initial connection time)

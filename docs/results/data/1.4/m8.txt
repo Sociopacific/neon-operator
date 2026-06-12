@@ -1,0 +1,4 @@
+  direct: latency average = 0.058 ms
+  direct: tps = 17308.891390 (without initial connection time)
+  pooled: latency average = 0.079 ms
+  pooled: tps = 12722.906673 (without initial connection time)
