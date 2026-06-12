@@ -1,0 +1,2 @@
+— берём session-level advisory lock через transaction-пулер и рвём клиента —
+локов classid=99 после смерти клиента: 1 (ожидаемо 1 = УТЁК на пуловом server-коннекте — локи через transaction-пулер некорректны)

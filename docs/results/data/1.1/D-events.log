@@ -1,0 +1,8 @@
+EVENT 2026-06-12T08:26:02Z detach-concurrently operations_mminus3
+ALTER TABLE
+EVENT 2026-06-12T08:26:32Z drop operations_mminus3
+DROP TABLE
+EVENT 2026-06-12T08:27:02Z detach-plain audit_mminus3
+ALTER TABLE
+EVENT 2026-06-12T08:27:33Z drop audit_mminus3
+DROP TABLE

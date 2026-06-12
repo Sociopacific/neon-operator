@@ -1,0 +1,94 @@
+{
+  "classes": {
+    "audit_insert": {
+      "count": 4817,
+      "errors": 0,
+      "p50_ms": 0.575,
+      "p99_ms": 0.935,
+      "p999_ms": 5.439,
+      "max_ms": 5.847
+    },
+    "connect_resolution": {
+      "count": 48150,
+      "errors": 0,
+      "p50_ms": 0.15,
+      "p99_ms": 0.23,
+      "p999_ms": 0.306,
+      "max_ms": 27.279
+    },
+    "gate_fenced_update": {
+      "count": 4768,
+      "errors": 0,
+      "p50_ms": 0.925,
+      "p99_ms": 1.4,
+      "p999_ms": 5.687,
+      "max_ms": 7.463
+    },
+    "heartbeat": {
+      "count": 476,
+      "errors": 0,
+      "p50_ms": 0.872,
+      "p99_ms": 1.297,
+      "p999_ms": 11.511,
+      "max_ms": 11.511
+    },
+    "job_poll": {
+      "count": 11995,
+      "errors": 0,
+      "p50_ms": 0.419,
+      "p99_ms": 1.382,
+      "p999_ms": 4.603,
+      "max_ms": 14.399
+    },
+    "outbox_insert": {
+      "count": 7200,
+      "errors": 0,
+      "p50_ms": 0.857,
+      "p99_ms": 1.433,
+      "p999_ms": 5.875,
+      "max_ms": 17.807
+    },
+    "poll_invalidation": {
+      "count": 1191,
+      "errors": 0,
+      "p50_ms": 0.149,
+      "p99_ms": 0.251,
+      "p999_ms": 0.335,
+      "max_ms": 0.341
+    },
+    "verifier_read": {
+      "count": 79351,
+      "errors": 0,
+      "p50_ms": 0.123,
+      "p99_ms": 0.194,
+      "p999_ms": 0.262,
+      "max_ms": 27.471
+    },
+    "wake_event": {
+      "count": 11754,
+      "errors": 0,
+      "p50_ms": 2.101,
+      "p99_ms": 6.791,
+      "p999_ms": 9.119,
+      "max_ms": 27.855
+    }
+  },
+  "meta": {
+    "active_set": 20000,
+    "dispatched": {
+      "audit_insert": 4817,
+      "connect_resolution": 48150,
+      "gate_fenced_update": 4768,
+      "outbox_insert": 7200,
+      "poll_invalidation": 1191,
+      "verifier_read": 79351,
+      "wake_event": 11754
+    },
+    "duration": "4m0s",
+    "endpoints": 100000,
+    "mode": "storm",
+    "replicas": 4,
+    "shards": 256,
+    "started": "2026-06-12T10:26:07Z"
+  }
+}

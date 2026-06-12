@@ -1,0 +1,22 @@
+EVENT 2026-06-12T08:30:32Z long-reader-start (REPEATABLE READ, 120 с)
+EVENT 2026-06-12T08:30:42Z detach-plain-with-lock-timeout (ожидаемо: ошибка через 2 с — крон обязан ретраить)
+SET
+SET
+EVENT 2026-06-12T08:30:44Z detach-lock-timeout-fired (это ИСКОМОЕ поведение)
+EVENT 2026-06-12T08:30:54Z detach-plain-no-timeout (встаёт в AEL-очередь — КОНВОЙ вставок до конца читателя)
+SET
+BEGIN
+ count  
+--------
+ 453768
+(1 row)
+
+ pg_sleep 
+----------
+ 
+(1 row)
+
+COMMIT
+SET
+ALTER TABLE
+EVENT 2026-06-12T08:32:33Z detach-plain-completed (читатель кончился)
