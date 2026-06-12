@@ -1,0 +1,9 @@
+depth,phase,total_ms,per_link_ms
+1,archive_leaves_first,9,"7"
+1,unarchive_root_first,11,"10"
+2,archive_leaves_first,19,"9 7"
+2,unarchive_root_first,19,"9 7"
+4,archive_leaves_first,35,"9 8 7 8"
+4,unarchive_root_first,34,"9 7 8 6"
+8,archive_leaves_first,66,"9 8 8 8 7 7 7 7"
+8,unarchive_root_first,66,"9 7 8 7 7 7 7 6"

@@ -1,0 +1,5 @@
+phase,ms,ps_pss_kb,ps_fds
+attached1,27,1015265,116
+secondary,27,1014742,115
+detached,13,1014000,115
+reattach,29,1018950,116
