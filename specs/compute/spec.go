@@ -9,6 +9,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -595,7 +597,7 @@ func getJWTKeysFromSecret(
 }
 
 func buildPostgresSettings(clusterName, tenantID, timelineID string) []SettingsEntry {
-	return []SettingsEntry{
+	settings := []SettingsEntry{
 		{Name: "fsync", Value: "off", Vartype: "bool"},
 		{Name: "wal_level", Value: "logical", Vartype: "enum"},
 		{Name: "wal_log_hints", Value: "on", Vartype: "bool"},
@@ -624,6 +626,38 @@ func buildPostgresSettings(clusterName, tenantID, timelineID string) []SettingsE
 		{Name: "neon.tenant_id", Value: tenantID, Vartype: "string"},
 		{Name: "neon.max_file_cache_size", Value: "1GB", Vartype: "string"},
 	}
+	return append(settings, extraSettingsFromEnv(os.Getenv("CP_EXTRA_PG_SETTINGS"))...)
+}
+
+// extraSettingsFromEnv разбирает CP_EXTRA_PG_SETTINGS ("name=value:vartype;name=value:vartype").
+// Стендовая измерительная ручка (D.5: backpressure-GUC — PGC_POSTMASTER, задаются только спекой
+// при старте compute), НЕ API: продакшен-дефолты проектируются в 2.5. Без env — нулевая дельта
+// спеки. Кривые элементы пропускаются с предупреждением, не валят выдачу спеки.
+func extraSettingsFromEnv(raw string) []SettingsEntry {
+	if raw == "" {
+		return nil
+	}
+	var out []SettingsEntry
+	for _, item := range strings.Split(raw, ";") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		nameValue := strings.SplitN(item, "=", 2)
+		if len(nameValue) != 2 || strings.TrimSpace(nameValue[0]) == "" {
+			slog.Warn("CP_EXTRA_PG_SETTINGS: skipping malformed item", "item", item)
+			continue
+		}
+		valueType := strings.SplitN(nameValue[1], ":", 2)
+		vartype := "string"
+		if len(valueType) == 2 && valueType[1] != "" {
+			vartype = valueType[1]
+		}
+		out = append(out, SettingsEntry{
+			Name: strings.TrimSpace(nameValue[0]), Value: valueType[0], Vartype: vartype,
+		})
+	}
+	return out
 }
 
 // StorageControllerClient placeholder

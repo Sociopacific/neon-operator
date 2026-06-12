@@ -96,6 +96,10 @@ func NewSafekeeper(name, namespace, clusterName string, id uint32) *neonv1alpha1
 		Spec: neonv1alpha1.SafekeeperSpec{
 			ID:      id,
 			Cluster: clusterName,
+			BucketCredentialsSecret: &corev1.SecretReference{
+				Name:      clusterName + "-bucket-creds",
+				Namespace: namespace,
+			},
 			StorageConfig: neonv1alpha1.StorageConfig{
 				Size: DefaultStorageSize,
 			},

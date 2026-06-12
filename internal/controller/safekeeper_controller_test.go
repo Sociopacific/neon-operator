@@ -85,3 +85,36 @@ var _ = Describe("Safekeeper Controller", func() {
 		}, 10*time.Second, 200*time.Millisecond).Should(Succeed())
 	})
 })
+
+// fail-closed (1.2): SK с пустым/неполным bucket-секретом НЕ должен получить StatefulSet —
+// иначе он тихо пишет WAL «в никуда» и никогда не усекает локальный диск (урок P1.21).
+var _ = Describe("Safekeeper fail-closed on bucket secret", func() {
+	const clusterName = "sk-failclosed"
+
+	It("does not create a StatefulSet when BUCKET_NAME is empty", func() {
+		namespace := newTestNamespace()
+		secret := fixtures.NewBucketCredsSecret(clusterName, namespace)
+		secret.Data["BUCKET_NAME"] = []byte("")
+		Expect(k8sClient.Create(ctx, secret)).To(Succeed())
+		Expect(k8sClient.Create(ctx, fixtures.NewCluster(clusterName, namespace))).To(Succeed())
+		Expect(k8sClient.Create(ctx, fixtures.NewSafekeeper(clusterName+"-sk0", namespace, clusterName, 0))).To(Succeed())
+
+		stsName := clusterName + "-safekeeper-0"
+		Consistently(func() error {
+			sts := &appsv1.StatefulSet{}
+			return k8sClient.Get(ctx, types.NamespacedName{Name: stsName, Namespace: namespace}, sts)
+		}, 3*time.Second, 300*time.Millisecond).ShouldNot(Succeed())
+	})
+
+	It("does not create a StatefulSet when the secret is missing entirely", func() {
+		namespace := newTestNamespace()
+		Expect(k8sClient.Create(ctx, fixtures.NewCluster(clusterName, namespace))).To(Succeed())
+		Expect(k8sClient.Create(ctx, fixtures.NewSafekeeper(clusterName+"-sk0", namespace, clusterName, 0))).To(Succeed())
+
+		stsName := clusterName + "-safekeeper-0"
+		Consistently(func() error {
+			sts := &appsv1.StatefulSet{}
+			return k8sClient.Get(ctx, types.NamespacedName{Name: stsName, Namespace: namespace}, sts)
+		}, 3*time.Second, 300*time.Millisecond).ShouldNot(Succeed())
+	})
+})

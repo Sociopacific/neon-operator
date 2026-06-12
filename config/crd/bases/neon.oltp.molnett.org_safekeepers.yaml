@@ -49,6 +49,21 @@ spec:
           spec:
             description: spec defines the desired state of Safekeeper
             properties:
+              bucketCredentialsSecret:
+                description: |-
+                  Secret with S3 credentials for WAL offload (--remote-storage). Required: without remote
+                  storage the safekeeper never advances backup_lsn and never truncates local WAL.
+                properties:
+                  name:
+                    description: name is unique within a namespace to reference a
+                      secret resource.
+                    type: string
+                  namespace:
+                    description: namespace defines the space within which the secret
+                      name must be unique.
+                    type: string
+                type: object
+                x-kubernetes-map-type: atomic
               cluster:
                 description: Used to deterministically setup which storage controller
                   and broker to communicate with
@@ -58,6 +73,13 @@ spec:
                   ID which the safekeepers uses when registering with storage-controller
                   This ID must be unique within the cluster.
                 format: int32
+                type: integer
+              maxTimelineDiskUsageBytes:
+                description: |-
+                  Hard per-timeline WAL disk limit in bytes (--max-timeline-disk-usage-bytes).
+                  Exceeding it kills the WalAcceptor (write-stop with reconnect churn) — a last-resort
+                  fuse behind the compute backpressure GUCs (RFC §3.6, D.5). Unset/0 = disabled.
+                format: int64
                 type: integer
               storageConfig:
                 description: PVC configuration
@@ -74,6 +96,7 @@ spec:
                 - size
                 type: object
             required:
+            - bucketCredentialsSecret
             - cluster
             - id
             - storageConfig

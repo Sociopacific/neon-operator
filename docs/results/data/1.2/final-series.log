@@ -1,0 +1,37 @@
+NOTICE:  relation "blob" already exists, skipping
+A2 done — смотри out/a2/{load,watch}.csv: disk пилообразный, throttle≈0
+EVENT 2026-06-12T11:30:29Z s3-cont
+NOTICE:  relation "blob" already exists, skipping
+EVENT 2026-06-12T11:32:29Z s3-stop (SIGSTOP garage)
+EVENT 2026-06-12T11:38:29Z s3-cont
+A done
+EVENT 2026-06-12T11:43:20Z s3-cont
+pod "skbp-branch-compute-node-99f788d9d-r28rn" deleted from neon namespace
+OK: GUC снят
+safekeeper.neon.oltp.molnett.org/skbp-sk-1 patched
+safekeeper.neon.oltp.molnett.org/skbp-sk-2 patched
+safekeeper.neon.oltp.molnett.org/skbp-sk-3 patched
+Waiting for partitioned roll out to finish: 0 out of 1 new pods have been updated...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+partitioned roll out complete: 1 new pods have been updated...
+partitioned roll out complete: 1 new pods have been updated...
+partitioned roll out complete: 1 new pods have been updated...
+OK: sk-limit=268435456
+EVENT 2026-06-12T11:44:18Z s3-stop (SIGSTOP garage)
+NOTICE:  relation "blob" already exists, skipping
+EVENT 2026-06-12T11:52:38Z b-recovery: s3-cont
+EVENT 2026-06-12T11:52:38Z s3-cont
+3650000
+INSERT 0 10
+EVENT 2026-06-12T11:53:43Z b-write-recovered
+B done
+EVENT 2026-06-12T11:57:03Z s3-cont
+safekeeper.neon.oltp.molnett.org/skbp-sk-1 patched
+safekeeper.neon.oltp.molnett.org/skbp-sk-2 patched
+safekeeper.neon.oltp.molnett.org/skbp-sk-3 patched
+partitioned roll out complete: 1 new pods have been updated...
+partitioned roll out complete: 1 new pods have been updated...
+partitioned roll out complete: 1 new pods have been updated...
+OK: sk-limit=off

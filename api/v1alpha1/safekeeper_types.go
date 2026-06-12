@@ -17,6 +17,7 @@ limitations under the License.
 package v1alpha1
 
 import (
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -38,6 +39,16 @@ type SafekeeperSpec struct {
 
 	// Used to deterministically setup which storage controller and broker to communicate with
 	Cluster string `json:"cluster"`
+
+	// Secret with S3 credentials for WAL offload (--remote-storage). Required: without remote
+	// storage the safekeeper never advances backup_lsn and never truncates local WAL.
+	BucketCredentialsSecret *corev1.SecretReference `json:"bucketCredentialsSecret"`
+
+	// Hard per-timeline WAL disk limit in bytes (--max-timeline-disk-usage-bytes).
+	// Exceeding it kills the WalAcceptor (write-stop with reconnect churn) — a last-resort
+	// fuse behind the compute backpressure GUCs (RFC §3.6, D.5). Unset/0 = disabled.
+	// +optional
+	MaxTimelineDiskUsageBytes *int64 `json:"maxTimelineDiskUsageBytes,omitempty"`
 
 	// PVC configuration
 	StorageConfig StorageConfig `json:"storageConfig"`

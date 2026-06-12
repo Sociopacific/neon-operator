@@ -31,8 +31,22 @@ spec:
         - --advertise-pg=test-cluster-safekeeper-0:5454
         - --datadir
         - /data
+        - --remote-storage
+        - '{bucket_name = ''test-bucket'', bucket_region = ''us-east-1'', prefix_in_bucket
+          = ''test-cluster/safekeeper''}'
         command:
         - /usr/local/bin/safekeeper
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              key: AWS_ACCESS_KEY_ID
+              name: test-cluster-bucket-creds
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              key: AWS_SECRET_ACCESS_KEY
+              name: test-cluster-bucket-creds
         image: neondatabase/neon:8463
         name: safekeeper
         ports:

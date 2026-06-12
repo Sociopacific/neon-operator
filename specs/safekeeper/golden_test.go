@@ -16,12 +16,13 @@ func TestSpecs(t *testing.T) {
 	)
 
 	sk := fixtures.NewSafekeeper("test-safekeeper", namespace, clusterName, skID)
+	bucketSecret := fixtures.NewBucketCredsSecret(clusterName, namespace)
 
 	cases := []struct {
 		name string
 		obj  any
 	}{
-		{"statefulset", safekeeper.StatefulSet(sk, fixtures.DefaultNeonImage)},
+		{"statefulset", safekeeper.StatefulSet(sk, fixtures.DefaultNeonImage, bucketSecret)},
 		{"service", safekeeper.Service(sk)},
 		{"headless_service", safekeeper.HeadlessService(sk)},
 	}
