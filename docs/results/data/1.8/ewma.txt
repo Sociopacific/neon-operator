@@ -1,0 +1,4 @@
+out/pool-0.05-t1.csv: arrivals=25 EWMA-rate≈0.102/s; target-траектория хвост=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] (сходимость: True)
+out/pool-0.15-t1.csv: arrivals=34 EWMA-rate≈0.065/s; target-траектория хвост=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] (сходимость: True)
+out/pool-0.4-t1.csv: arrivals=104 EWMA-rate≈0.000/s; target-траектория хвост=[2, 2, 2, 2, 2, 2, 2, 2, 2, 2] (сходимость: True)
+out/pool-0.4-t3.csv: arrivals=97 EWMA-rate≈0.234/s; target-траектория хвост=[2, 3, 2, 2, 3, 3, 3, 2, 3, 2] (сходимость: False)
