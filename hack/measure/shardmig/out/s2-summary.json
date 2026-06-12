@@ -1,0 +1,20 @@
+{
+  "read": {
+    "errs_fatal": 0,
+    "errs_io": 0,
+    "max_ms": 12.919,
+    "ops": 21599,
+    "p50_ms": 1.51,
+    "p99_ms": 2.791,
+    "reconnects": 0
+  },
+  "write": {
+    "errs_fatal": 0,
+    "errs_io": 0,
+    "max_ms": 279.295,
+    "ops": 10795,
+    "p50_ms": 0.813,
+    "p99_ms": 1.78,
+    "reconnects": 0
+  }
+}

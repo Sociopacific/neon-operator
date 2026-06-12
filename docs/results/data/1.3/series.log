@@ -1,0 +1,117 @@
+EVENT 2026-06-12T12:39:05.541Z migrate-request dest=22 mode=graceful
+EVENT 2026-06-12T12:39:06.702Z migrate-attached dest=22
+EVENT 2026-06-12T12:40:06.776Z migrate-request dest=21 mode=graceful
+EVENT 2026-06-12T12:40:06.916Z migrate-attached dest=21
+EVENT 2026-06-12T12:41:06.992Z migrate-request dest=22 mode=graceful
+EVENT 2026-06-12T12:41:07.125Z migrate-attached dest=22
+EVENT 2026-06-12T12:42:07.199Z migrate-request dest=21 mode=graceful
+EVENT 2026-06-12T12:42:07.342Z migrate-attached dest=21
+EVENT 2026-06-12T12:43:07.418Z migrate-request dest=22 mode=graceful
+EVENT 2026-06-12T12:43:08.061Z migrate-attached dest=22
+{
+  "read": {
+    "errs_fatal": 0,
+    "errs_io": 0,
+    "max_ms": 72.063,
+    "ops": 21563,
+    "p50_ms": 1.502,
+    "p99_ms": 18.879,
+    "reconnects": 0
+  },
+  "write": {
+    "errs_fatal": 0,
+    "errs_io": 0,
+    "max_ms": 286.207,
+    "ops": 10795,
+    "p50_ms": 0.821,
+    "p99_ms": 1.507,
+    "reconnects": 0
+  }
+}
+Defaulted container "pageserver" out of: pageserver, setup-config (init)
+EVENT 2026-06-12T12:48:27.642Z heatmap uploaded from ps-22
+Defaulted container "pageserver" out of: pageserver, setup-config (init)
+{"heatmap_mtime":"2026-06-12T12:48:27.000Z","layers_downloaded":7,"layers_total":7,"bytes_downloaded":414752768,"bytes_total":414752768}EVENT 2026-06-12T12:48:27.700Z secondary on ps-21 downloaded
+EVENT 2026-06-12T12:48:27.733Z migrate-request dest=21 mode=immediate
+EVENT 2026-06-12T12:48:28.395Z migrate-attached dest=21
+Defaulted container "pageserver" out of: pageserver, setup-config (init)
+EVENT 2026-06-12T12:49:28.558Z heatmap uploaded from ps-21
+Defaulted container "pageserver" out of: pageserver, setup-config (init)
+{"heatmap_mtime":"2026-06-12T12:49:28.000Z","layers_downloaded":8,"layers_total":8,"bytes_downloaded":418365440,"bytes_total":418365440}EVENT 2026-06-12T12:49:28.615Z secondary on ps-22 downloaded
+EVENT 2026-06-12T12:49:28.648Z migrate-request dest=22 mode=immediate
+EVENT 2026-06-12T12:49:28.794Z migrate-attached dest=22
+Defaulted container "pageserver" out of: pageserver, setup-config (init)
+EVENT 2026-06-12T12:50:28.957Z heatmap uploaded from ps-22
+Defaulted container "pageserver" out of: pageserver, setup-config (init)
+{"heatmap_mtime":"2026-06-12T12:50:28.000Z","layers_downloaded":9,"layers_total":9,"bytes_downloaded":419102720,"bytes_total":419102720}EVENT 2026-06-12T12:50:29.011Z secondary on ps-21 downloaded
+EVENT 2026-06-12T12:50:29.043Z migrate-request dest=21 mode=immediate
+EVENT 2026-06-12T12:50:30.183Z migrate-attached dest=21
+Defaulted container "pageserver" out of: pageserver, setup-config (init)
+EVENT 2026-06-12T12:51:30.343Z heatmap uploaded from ps-21
+Defaulted container "pageserver" out of: pageserver, setup-config (init)
+{"heatmap_mtime":"2026-06-12T12:51:30.000Z","layers_downloaded":2,"layers_total":2,"bytes_downloaded":419012608,"bytes_total":419012608}EVENT 2026-06-12T12:51:30.396Z secondary on ps-22 downloaded
+EVENT 2026-06-12T12:51:30.429Z migrate-request dest=22 mode=immediate
+EVENT 2026-06-12T12:51:30.564Z migrate-attached dest=22
+Defaulted container "pageserver" out of: pageserver, setup-config (init)
+EVENT 2026-06-12T12:52:30.729Z heatmap uploaded from ps-22
+Defaulted container "pageserver" out of: pageserver, setup-config (init)
+{"heatmap_mtime":"2026-06-12T12:52:30.000Z","layers_downloaded":3,"layers_total":3,"bytes_downloaded":419627008,"bytes_total":419627008}EVENT 2026-06-12T12:52:30.784Z secondary on ps-21 downloaded
+EVENT 2026-06-12T12:52:30.817Z migrate-request dest=21 mode=immediate
+EVENT 2026-06-12T12:52:30.948Z migrate-attached dest=21
+{
+  "read": {
+    "errs_fatal": 0,
+    "errs_io": 0,
+    "max_ms": 12.919,
+    "ops": 21599,
+    "p50_ms": 1.51,
+    "p99_ms": 2.791,
+    "reconnects": 0
+  },
+  "write": {
+    "errs_fatal": 0,
+    "errs_io": 0,
+    "max_ms": 279.295,
+    "ops": 10795,
+    "p50_ms": 0.813,
+    "p99_ms": 1.78,
+    "reconnects": 0
+  }
+}
+nullEVENT 2026-06-12T12:57:17.543Z policy Attached(0) — без secondary
+EVENT 2026-06-12T12:58:09.617Z migrate-request dest=22 mode=immediate
+EVENT 2026-06-12T12:58:10.278Z migrate-attached dest=22
+EVENT 2026-06-12T13:00:40.351Z migrate-request dest=21 mode=immediate
+EVENT 2026-06-12T13:00:41.501Z migrate-attached dest=21
+{
+  "read": {
+    "errs_fatal": 0,
+    "errs_io": 0,
+    "max_ms": 319.487,
+    "ops": 16788,
+    "p50_ms": 1.512,
+    "p99_ms": 2.673,
+    "reconnects": 0
+  },
+  "write": {
+    "errs_fatal": 0,
+    "errs_io": 0,
+    "max_ms": 247.295,
+    "ops": 8393,
+    "p50_ms": 0.822,
+    "p99_ms": 1.667,
+    "reconnects": 0
+  }
+}
+nullEVENT 2026-06-12T13:04:39.564Z policy восстановлена Attached(1)
+EVENT 2026-06-12T13:04:59.572Z s4: scale manager 0
+deployment.apps/neon-controller-manager scaled
+pod/neon-controller-manager-6d46bd947b-dm4b6 condition met
+EVENT 2026-06-12T13:05:00.264Z s4: migrate dest=22 при недоступном notify
+EVENT 2026-06-12T13:05:30.301Z s4: migrate API вернул ошибку (тоже валидный исход)
+EVENT 2026-06-12T13:06:15.343Z s4: attached=22 (ожидаемо НЕ 22 либо завершится только после notify)
+EVENT 2026-06-12T13:06:15.380Z s4: scale manager 1
+deployment.apps/neon-controller-manager scaled
+Waiting for deployment "neon-controller-manager" rollout to finish: 0 of 1 updated replicas are available...
+deployment "neon-controller-manager" successfully rolled out
+EVENT 2026-06-12T13:06:56.377Z s4: после восстановления attached=22
