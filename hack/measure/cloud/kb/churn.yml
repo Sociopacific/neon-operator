@@ -1,0 +1,29 @@
+# 1.7/D.18 п.1 — churn-envelope. Env-ручки: STEADY (одновременных подов), QPS (api-rate создания),
+# CYCLES/PERCENT/DELAY (цикл чёрна). Фактический pod-rate ≈ STEADY×PERCENT/100 / (t_цикла+DELAY) —
+# калибруется по kube events/podLatency (репетиция kind → плато GKE). mode: objects = поды
+# умирают/рождаются, namespace стоит (паттерн wake-churn §4.5).
+global:
+  measurements:
+    - name: podLatency
+metricsEndpoints: []
+jobs:
+  - name: churn-steady
+    jobType: create
+    jobIterations: {{ .STEADY }}
+    qps: {{ .QPS }}
+    burst: {{ .QPS }}
+    namespace: churn
+    namespacedIterations: false
+    waitWhenFinished: true
+    podWait: false
+    churnConfig:
+      mode: objects
+      cycles: {{ .CYCLES }}
+      percent: {{ .PERCENT }}
+      delay: {{ .DELAY }}
+      duration: 90m
+    objects:
+      - objectTemplate: templates/dummy.yml
+        replicas: 1
+        inputVars:
+          image: {{ .DUMMY_IMAGE }}

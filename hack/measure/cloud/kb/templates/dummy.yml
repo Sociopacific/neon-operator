@@ -1,0 +1,16 @@
+# болванка ≈ классу compute: реальный compute-образ (prepull ⇒ pull≈0), микро-requests как у 0.25cu
+apiVersion: v1
+kind: Pod
+metadata:
+  name: dummy-{{ .Iteration }}-{{ .Replica }}
+  labels:
+    group: churn-dummy
+spec:
+  terminationGracePeriodSeconds: 0
+  containers:
+    - name: c
+      image: {{ .image }}
+      command: ["sleep", "86400"]
+      resources:
+        requests: { cpu: 10m, memory: 64Mi }
+        limits: { memory: 256Mi }

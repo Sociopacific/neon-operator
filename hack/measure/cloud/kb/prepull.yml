@@ -1,0 +1,29 @@
+# prepull-DaemonSet (D.13/§3.7: image pull ≈ 0 при prepull) — тянет compute-образ на каждую ноду.
+# kubectl apply -f prepull.yml && kubectl -n prepull rollout status ds/prepull --timeout=15m
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prepull
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: prepull
+  namespace: prepull
+spec:
+  selector:
+    matchLabels: {app: prepull}
+  template:
+    metadata:
+      labels: {app: prepull}
+    spec:
+      initContainers:
+        - name: pull
+          image: ${DUMMY_IMAGE}
+          command: ["sh", "-c", "true"]
+      containers:
+        - name: hold
+          image: ${DUMMY_IMAGE}
+          command: ["sleep", "86400"]
+          resources:
+            requests: {cpu: 1m, memory: 16Mi}
