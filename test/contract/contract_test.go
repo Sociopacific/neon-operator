@@ -79,18 +79,10 @@ type harness struct {
 	proxyName string
 }
 
-func setup(t *testing.T, fixturesByEndpoint map[string]controlplane.EndpointFixture) *harness {
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("docker недоступен")
-	}
-	cleanup(t)
-	t.Cleanup(func() { cleanup(t) })
-
-	storageImg := img("E2E_NEON_IMAGE", "localhost:5000/neon-storage:8f60b04")
-	computeImg := img("E2E_COMPUTE_IMAGE_V17", "localhost:5000/neon-compute-node-v17:8f60b04")
-
-	// vanilla PG as the wake target (плеер роли endpoint'а — НЕ Neon-compute; E.1 проверяет
-	// proxy↔CP + SCRAM pass-through, не Neon-storage); digest-pinned для воспроизводимости.
+// startPG runs the vanilla PG wake target (плеер роли endpoint'а — НЕ Neon-compute; E.1 проверяет
+// proxy↔CP + SCRAM pass-through, не Neon-storage); digest-pinned для воспроизводимости.
+func startPG(t *testing.T) {
+	t.Helper()
 	if out, err := run(t, "docker", "run", "-d", "--name", ctPG, "-p", "127.0.0.1:"+pgPort+":5432",
 		"-e", "POSTGRES_PASSWORD=bootstrap", "-e", "POSTGRES_HOST_AUTH_METHOD=scram-sha-256",
 		"-e", "POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256",
@@ -102,8 +94,13 @@ func setup(t *testing.T, fixturesByEndpoint map[string]controlplane.EndpointFixt
 		out, err := run(t, "docker", "exec", ctPG, "pg_isready", "-h", "127.0.0.1")
 		return err == nil && strings.Contains(out, "accepting")
 	})
+}
 
-	// in-process стаб со счётчиками CP-вызовов
+// startStubAndProxy brings up the counting in-process stub and the unmodified own-build proxy
+// (auth-backend cplane-v1, no TLS front). Returns the CP-call counters. Shared by E.1 and E.4.
+func startStubAndProxy(t *testing.T, fixturesByEndpoint map[string]controlplane.EndpointFixture) (*atomic.Int64, *atomic.Int64) {
+	t.Helper()
+	storageImg := img("E2E_NEON_IMAGE", "localhost:5000/neon-storage:8f60b04")
 	var acCalls, wakeCalls atomic.Int64
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	stub := controlplane.NewStubServer(log, &controlplane.StubConfig{
@@ -135,6 +132,19 @@ func setup(t *testing.T, fixturesByEndpoint map[string]controlplane.EndpointFixt
 		}
 		return err == nil
 	})
+	return &acCalls, &wakeCalls
+}
+
+func setup(t *testing.T, fixturesByEndpoint map[string]controlplane.EndpointFixture) *harness {
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("docker недоступен")
+	}
+	cleanup(t)
+	t.Cleanup(func() { cleanup(t) })
+
+	computeImg := img("E2E_COMPUTE_IMAGE_V17", "localhost:5000/neon-compute-node-v17:8f60b04")
+	startPG(t)
+	acCalls, wakeCalls := startStubAndProxy(t, fixturesByEndpoint)
 
 	psql := func(endpointish, password string) (string, error) {
 		return run(t, "docker", "run", "--rm", "--network", "host",
@@ -142,7 +152,7 @@ func setup(t *testing.T, fixturesByEndpoint map[string]controlplane.EndpointFixt
 			fmt.Sprintf("host=127.0.0.1 port=%s user=ctrole dbname=postgres password=%s options=endpoint=%s sslmode=disable", proxyPort, password, endpointish),
 			"-tAc", "SELECT 1")
 	}
-	return &harness{psql: psql, acCalls: &acCalls, wakeCalls: &wakeCalls, proxyName: ctProxy}
+	return &harness{psql: psql, acCalls: acCalls, wakeCalls: wakeCalls, proxyName: ctProxy}
 }
 
 func createRole(t *testing.T, verifier string) {
