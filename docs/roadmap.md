@@ -56,7 +56,7 @@
 - [x] P2.2b Валидация CP-БД-контура: непрерывный conformance-probe (§4.4 — синхр.реплика/p99-латентности по классам/готовность failover, condition+алерт) + колокация-warning (§3.1 — host:port CP-БД vs placement-БД); авто-rollout pooler при ротации CP-БД-секрета
 - [x] P2.3 Инфра-CRD v1alpha1 — **NeonCluster** (корневой CRD + статический CEL: profile-enum, shards-immutable, replicas≥3, lease>heartbeat, non-empty BYO-refs); остальные 6 типов → P2.3b/c/d. Реконсилеры — P2.5
 - [x] P2.3b Инфра-CRD: PageserverSet + SafekeeperSet (storage-пулы; SafekeeperSet — sizing-поля WAL-retention §3.6: s3OutageSurvivalSeconds/safetyFactorPercent/peakWriteRate) + CEL
-- [ ] P2.3c Инфра-CRD: RouterFleet + PoolerFleet (rate-limiter/lock-параметры, размеры/TTL кэшей; tier shared|dedicated, provider PgBouncer|PgDog|Supavisor) + CEL
+- [x] P2.3c Инфра-CRD: RouterFleet + PoolerFleet (rate-limiter/lock-параметры, размеры/TTL кэшей, cplane request-timeout T; tier shared|dedicated, provider PgBouncer|PgDog|Supavisor, три §5 per-tenant отсечки) + CEL
 - [ ] P2.3d Инфра-CRD: ComputePool (тёплый пул, warmTarget auto|static, headroom) + BackupPolicy (расписания scrubber/бэкапов CP-БД) + CEL
 - [ ] P2.4 PKI sync-wave: внутренняя CA (идентичность compute, §6) + wildcard-cert/DNS фронта (§3.8)
 - [ ] P2.5 Реконсилеры storage plane: storage controller (+placement-БД, requirements-валидация), broker, PageserverSet/SafekeeperSet (STS, sizing-формула SK-дисков с дефолтами из P1.2), генерация NetworkPolicy (§3.1-allowlist)
