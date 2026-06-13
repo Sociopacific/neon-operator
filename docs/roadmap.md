@@ -62,7 +62,7 @@
 - [x] P2.4b Wildcard-cert/DNS фронта (§3.8): `RouterFleet.tls` domain+issuerRef (cert-manager) ИЛИ BYO certSecretRef, all-or-nothing CEL; spec-генератор cert-manager Certificate `*.<domain>` (покрывает `-pooler`); эмиссия/hot-reload — P4.1 (домен на RouterFleet, не NeonCluster — когезия с прокси-флотом; NeonCluster-global — пост-GA мульти-флот)
 - P2.5 Реконсилеры storage plane — разбит на 4 подзадачи (разные подсистемы / blast radius; см. `docs/plans/2.5.md`):
   - [x] P2.5a SafekeeperSet-реконсилер + §3.6 sizing-формула SK-диска (`disk ≥ peak_write_rate × s3OutageSurvivalSeconds × safety_factor`, дефолты P1.2): SafekeeperSet→N member-STS с per-member ID, вычисленным PVC, resize-skip (immutable VCT → ResizeNotApplied, не hot-loop), prune orphan на scale-down
-  - [ ] P2.5b PageserverSet-реконсилер (→N member-STS; зеркало P2.5a без §3.6-формулы)
+  - [x] P2.5b PageserverSet-реконсилер (→N member-STS + ConfigMap/Service на члена; зеркало P2.5a без §3.6-формулы; member-ID fnv32a для DNS-лимита; resize-skip по размеру И StorageClass через общий хелпер; prune orphan STS/ConfigMap/Service/PVC)
   - [ ] P2.5c Генерация NetworkPolicy (§3.1-allowlist storage plane)
   - [ ] P2.5d storage-controller requirements-валидация (probe placement-БД + condition)
 - [ ] P2.6 kind-матрица CI: поддерживаемые версии K8s × пин (§10) — с этой фазы и навсегда
