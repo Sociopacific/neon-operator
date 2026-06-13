@@ -30,9 +30,12 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	neonv1alpha1 "oltp.molnett.org/neon-operator/api/v1alpha1"
+	"oltp.molnett.org/neon-operator/internal/controlplane/cpdbprobe"
 	"oltp.molnett.org/neon-operator/specs/pgbouncer"
 	"oltp.molnett.org/neon-operator/specs/storagebroker"
 	"oltp.molnett.org/neon-operator/specs/storagecontroller"
@@ -74,6 +77,11 @@ func (r *ClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	if err != nil {
 		return ctrl.Result{}, err
 	}
+	if cluster == nil {
+		// Deleted: drop its probe gauge series so they don't leak / read stale-healthy.
+		cpdbprobe.Delete(req.Name, req.Namespace)
+		return ctrl.Result{}, nil
+	}
 
 	ctx = context.WithValue(ctx, utils.ClusterNameKey, cluster.Name)
 
@@ -105,6 +113,10 @@ func (r *ClusterReconciler) reconcile(ctx context.Context, cluster *neonv1alpha1
 	if createErr != nil {
 		return ctrl.Result{}, fmt.Errorf("not able to create cluster resources: %w", createErr)
 	}
+	// Requeue to keep the continuous conformance-probe running without spec changes (§4.4).
+	if cluster.Spec.ControlPlaneDatabaseSecret != nil {
+		return ctrl.Result{RequeueAfter: probeInterval}, nil
+	}
 	return ctrl.Result{}, nil
 }
 
@@ -120,6 +132,16 @@ func (r *ClusterReconciler) updateStatus(ctx context.Context, cluster *neonv1alp
 		pgbAvailable, pgbReason, pgbMessage = r.deploymentState(ctx, cluster, pgbouncer.Name(cluster.Name), "PgBouncer")
 	}
 
+	// Colocation warning (§3.1): does NOT gate Available — surfaces a failure-domain risk.
+	coloEval, coloated, coloMsg := r.evaluateColocation(ctx, cluster)
+
+	// Continuous conformance-probe (§4.4): reflected as its own condition, also not gating Available
+	// (the BYO DB is the customer's contour; we surface, not block).
+	probeStatus, probeRes := r.probeControlPlaneDB(ctx, cluster)
+	if probeStatus == probeNotConfigured {
+		cpdbprobe.Delete(cluster.Name, cluster.Namespace) // clear stale gauge series
+	}
+
 	return utils.PatchStatus(ctx, r.Client, cluster, func(c *neonv1alpha1.Cluster) {
 		c.Status.ObservedGeneration = c.Generation
 		conds := &c.Status.Conditions
@@ -132,6 +154,27 @@ func (r *ClusterReconciler) updateStatus(ctx context.Context, cluster *neonv1alp
 			// CP-DB undeclared: drop any stale condition from a prior configured state so the
 			// aggregate Available does not keep reporting a pooler that no longer exists.
 			meta.RemoveStatusCondition(conds, utils.ConditionPgBouncerAvailable)
+		}
+
+		switch {
+		case !coloEval:
+			meta.RemoveStatusCondition(conds, utils.ConditionDatabaseColocated)
+		case coloated:
+			utils.SetCondition(c, conds, utils.ConditionDatabaseColocated, metav1.ConditionTrue, utils.ReasonDatabasesColocated, coloMsg)
+		default:
+			utils.SetCondition(c, conds, utils.ConditionDatabaseColocated, metav1.ConditionFalse, utils.ReasonDatabasesSeparate, coloMsg)
+		}
+
+		switch {
+		case probeStatus == probeNotConfigured:
+			meta.RemoveStatusCondition(conds, utils.ConditionControlPlaneDBConformant)
+		case probeStatus == probeSecretUnavailable:
+			// transient: hold Unknown rather than dropping the condition (no flap on apiserver blips)
+			utils.SetCondition(c, conds, utils.ConditionControlPlaneDBConformant, metav1.ConditionUnknown, utils.ReasonProbeFailed, "control-plane DB secret not readable yet")
+		case probeRes.Conformant:
+			utils.SetCondition(c, conds, utils.ConditionControlPlaneDBConformant, metav1.ConditionTrue, probeRes.Reason, probeRes.Message)
+		default:
+			utils.SetCondition(c, conds, utils.ConditionControlPlaneDBConformant, metav1.ConditionFalse, probeRes.Reason, probeRes.Message)
 		}
 
 		if reconcileErr != nil {
@@ -187,6 +230,29 @@ func (r *ClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
 		Owns(&corev1.ConfigMap{}).
+		// Watch the BYO DB Secrets (not owned) so credential rotation triggers an immediate
+		// reconcile — the pooler rollout (resourceVersion annotation) and conformance-probe must
+		// not depend solely on the periodic probe requeue.
+		Watches(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.clustersForSecret)).
 		Named("cluster").
 		Complete(r)
+}
+
+// clustersForSecret maps a Secret to the Cluster(s) that reference it (CP-DB or placement-DB), so a
+// secret change enqueues those clusters.
+func (r *ClusterReconciler) clustersForSecret(ctx context.Context, obj client.Object) []reconcile.Request {
+	var clusters neonv1alpha1.ClusterList
+	if err := r.List(ctx, &clusters, client.InNamespace(obj.GetNamespace())); err != nil {
+		return nil
+	}
+	var reqs []reconcile.Request
+	for i := range clusters.Items {
+		c := &clusters.Items[i]
+		cp := c.Spec.ControlPlaneDatabaseSecret
+		sc := c.Spec.StorageControllerDatabaseSecret
+		if (cp != nil && cp.Name == obj.GetName()) || (sc != nil && sc.Name == obj.GetName()) {
+			reqs = append(reqs, reconcile.Request{NamespacedName: types.NamespacedName{Name: c.Name, Namespace: c.Namespace}})
+		}
+	}
+	return reqs
 }

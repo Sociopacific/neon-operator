@@ -122,6 +122,14 @@ func (r *ClusterReconciler) reconcilePgBouncer(ctx context.Context, cluster *neo
 		return err
 	}
 
+	// Stamp the CP-DB Secret's resourceVersion into the pod template so credential rotation rolls
+	// the pod (the entrypoint reads the secret env only at startup). Absent secret → empty revision
+	// (the pod still comes up and rolls once the secret appears/changes).
+	var cpdbSecret corev1.Secret
+	if err := r.Get(ctx, client.ObjectKey{Name: cluster.Spec.ControlPlaneDatabaseSecret.Name, Namespace: cluster.Namespace}, &cpdbSecret); err != nil && !apierrors.IsNotFound(err) {
+		return err
+	}
+
 	cm := pgbouncer.ConfigMap(cluster)
 	if err := utils.ReconcileSSA(ctx, r.Client, r.Scheme, cluster, cm, func(cur *corev1.ConfigMap) bool {
 		return !equality.Semantic.DeepDerivative(cm.Data, cur.Data)
@@ -129,7 +137,7 @@ func (r *ClusterReconciler) reconcilePgBouncer(ctx context.Context, cluster *neo
 		return err
 	}
 
-	dep := pgbouncer.Deployment(cluster, image)
+	dep := pgbouncer.Deployment(cluster, image, cpdbSecret.ResourceVersion)
 	if err := utils.ReconcileSSA(ctx, r.Client, r.Scheme, cluster, dep, func(cur *appsv1.Deployment) bool {
 		return !equality.Semantic.DeepDerivative(dep.Spec, cur.Spec)
 	}); err != nil {

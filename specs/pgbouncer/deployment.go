@@ -45,10 +45,15 @@ func dbEnv(name, secretName, key string) corev1.EnvVar {
 
 // Deployment runs PgBouncer (transaction mode) in front of the BYO control-plane DB. image is
 // the resolved compute-node image (the pin ships PgBouncer there); the controller resolves it.
-func Deployment(cluster *v1alpha1.Cluster, image string) *appsv1.Deployment {
+// cpdbSecretRevision is the CP-DB Secret's resourceVersion, stamped into a pod-template annotation
+// so that rotating the credentials (which the entrypoint reads only at startup) rolls the pod.
+func Deployment(cluster *v1alpha1.Cluster, image, cpdbSecretRevision string) *appsv1.Deployment {
 	name := Name(cluster.Name)
 	secretName := cluster.Spec.ControlPlaneDatabaseSecret.Name
 	labels := map[string]string{"app.kubernetes.io/name": name}
+	podAnnotations := map[string]string{
+		"neon.oltp.molnett.org/cpdb-secret-revision": cpdbSecretRevision,
+	}
 
 	return &appsv1.Deployment{
 		TypeMeta: metav1.TypeMeta{
@@ -67,7 +72,7 @@ func Deployment(cluster *v1alpha1.Cluster, image string) *appsv1.Deployment {
 			},
 			Selector: &metav1.LabelSelector{MatchLabels: labels},
 			Template: corev1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: labels},
+				ObjectMeta: metav1.ObjectMeta{Labels: labels, Annotations: podAnnotations},
 				Spec: corev1.PodSpec{
 					Containers: []corev1.Container{
 						{

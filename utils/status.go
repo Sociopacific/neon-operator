@@ -37,12 +37,19 @@ const (
 	ConditionStorageControllerAvailable = "StorageControllerAvailable"
 	ConditionStorageBrokerAvailable     = "StorageBrokerAvailable"
 	ConditionPgBouncerAvailable         = "PgBouncerAvailable"
-	ConditionTenantIDAssigned           = "TenantIDAssigned"
-	ConditionAttached                   = "Attached"
-	ConditionTimelineIDAssigned         = "TimelineIDAssigned"
-	ConditionTimelineCreated            = "TimelineCreated"
-	ConditionComputeReady               = "ComputeReady"
-	ConditionResourcesReady             = "ResourcesReady"
+	// ConditionDatabaseColocated is a WARNING condition (True = co-located): the control-plane DB
+	// and the storage controller's placement DB share a host:port, collapsing the §8.2/§8.3 failure
+	// domains. It does NOT gate Available — it surfaces a production-readiness risk (§3.1).
+	ConditionDatabaseColocated = "DatabaseColocated"
+	// ConditionControlPlaneDBConformant reflects the continuous conformance-probe (§4.4):
+	// synchronous_commit, sync replica (when HA expected), failover readiness, p99 latency.
+	ConditionControlPlaneDBConformant = "ControlPlaneDBConformant"
+	ConditionTenantIDAssigned         = "TenantIDAssigned"
+	ConditionAttached                 = "Attached"
+	ConditionTimelineIDAssigned       = "TimelineIDAssigned"
+	ConditionTimelineCreated          = "TimelineCreated"
+	ConditionComputeReady             = "ComputeReady"
+	ConditionResourcesReady           = "ResourcesReady"
 )
 
 const (
@@ -57,6 +64,11 @@ const (
 	ReasonTenantIDPending              = "TenantIDPending"
 	ReasonTimelineIDPending            = "TimelineIDPending"
 	ReasonTimelineCreationFailed       = "TimelineCreationFailed"
+	ReasonDatabasesColocated           = "DatabasesColocated"
+	ReasonDatabasesSeparate            = "DatabasesSeparate"
+	ReasonConformant                   = "Conformant"
+	ReasonNonConformant                = "NonConformant"
+	ReasonProbeFailed                  = "ProbeFailed"
 )
 
 // StatusObject is implemented by every CRD with a Status subresource so PatchStatus

@@ -17,7 +17,7 @@ func TestSpecs(t *testing.T) {
 		obj  any
 	}{
 		{"configmap", pgbouncer.ConfigMap(cluster)},
-		{"deployment", pgbouncer.Deployment(cluster, image)},
+		{"deployment", pgbouncer.Deployment(cluster, image, "rev-123")},
 		{"service", pgbouncer.Service(cluster)},
 	}
 	for _, tc := range cases {

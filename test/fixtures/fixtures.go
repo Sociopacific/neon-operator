@@ -111,6 +111,27 @@ func NewSafekeeper(name, namespace, clusterName string, id uint32) *neonv1alpha1
 	}
 }
 
+// NewCPDBSecret builds a BYO control-plane DB secret (discrete keys, as the PgBouncer entrypoint
+// and the conformance-probe expect). host/port let a test force or avoid colocation with the
+// placement DB (localhost:5432 in NewStorcondDBSecret).
+func NewCPDBSecret(clusterName, namespace, host, port string) *corev1.Secret {
+	return &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      clusterName + "-cpdb",
+			Namespace: namespace,
+		},
+		Type: corev1.SecretTypeOpaque,
+		Data: map[string][]byte{
+			"host":     []byte(host),
+			"port":     []byte(port),
+			"dbname":   []byte("cpdb"),
+			"user":     []byte("cp"),
+			"password": []byte("cp-pass"),
+			"sslmode":  []byte("disable"),
+		},
+	}
+}
+
 func NewBucketCredsSecret(clusterName, namespace string) *corev1.Secret {
 	return &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{

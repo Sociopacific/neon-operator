@@ -26,6 +26,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
 	neonv1alpha1 "oltp.molnett.org/neon-operator/api/v1alpha1"
@@ -121,6 +122,27 @@ var _ = Describe("Cluster Controller", func() {
 			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: clusterName, Namespace: namespace}, c)).To(Succeed())
 			g.Expect(meta.FindStatusCondition(c.Status.Conditions, "PgBouncerAvailable")).To(BeNil())
 		}, 10*time.Second, 200*time.Millisecond).Should(Succeed())
+	})
+
+	It("warns on DB colocation and reports a conformance condition", func() {
+		const cn = "cluster-colo"
+		Expect(k8sClient.Create(ctx, fixtures.NewBucketCredsSecret(cn, namespace))).To(Succeed())
+		Expect(k8sClient.Create(ctx, fixtures.NewStorcondDBSecret(cn, namespace))).To(Succeed())
+		// CP-DB on the SAME host:port as the placement DB (localhost:5432) → colocation warning.
+		Expect(k8sClient.Create(ctx, fixtures.NewCPDBSecret(cn, namespace, "localhost", "5432"))).To(Succeed())
+		Expect(k8sClient.Create(ctx, fixtures.NewCluster(cn, namespace))).To(Succeed())
+
+		Eventually(func(g Gomega) {
+			c := &neonv1alpha1.Cluster{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: cn, Namespace: namespace}, c)).To(Succeed())
+
+			colo := meta.FindStatusCondition(c.Status.Conditions, "DatabaseColocated")
+			g.Expect(colo).ToNot(BeNil())
+			g.Expect(colo.Status).To(Equal(metav1.ConditionTrue))
+
+			// the probe ran (condition present); its verdict depends on reachability of localhost:5432.
+			g.Expect(meta.FindStatusCondition(c.Status.Conditions, "ControlPlaneDBConformant")).ToNot(BeNil())
+		}, 15*time.Second, 200*time.Millisecond).Should(Succeed())
 	})
 
 	It("does not bring up PgBouncer when no control-plane DB is declared", func() {

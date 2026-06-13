@@ -26,7 +26,9 @@ func seedEndpoint(t *testing.T, db *sql.DB, suffix string) int64 {
 }
 
 // Integration test: needs a real Postgres. Set CPDB_TEST_DSN, e.g.
-//   CPDB_TEST_DSN='postgres://postgres:test@127.0.0.1:55432/cpdb?sslmode=disable'
+//
+//	CPDB_TEST_DSN='postgres://postgres:test@127.0.0.1:55432/cpdb?sslmode=disable'
+//
 // Skips otherwise (not run in `make test`).
 func dsnOrSkip(t *testing.T) string {
 	t.Helper()

@@ -15,6 +15,8 @@ spec:
     type: RollingUpdate
   template:
     metadata:
+      annotations:
+        neon.oltp.molnett.org/cpdb-secret-revision: rev-123
       creationTimestamp: null
       labels:
         app.kubernetes.io/name: test-cluster-pgbouncer
