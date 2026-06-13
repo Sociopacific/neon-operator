@@ -103,6 +103,19 @@ spec:
                 default: neondatabase/neon:8463
                 description: The default Neon image to use for all neon-specific resources.
                 type: string
+              networkPolicy:
+                description: |-
+                  NetworkPolicy controls the operator-generated storage-plane NetworkPolicy allowlist (§3.1/§6).
+                  Generation is ON by default (the policies are part of the §3.1 security invariant); set
+                  disabled=true as an explicit opt-out, which the operator surfaces as a warning condition.
+                properties:
+                  disabled:
+                    description: |-
+                      Disabled turns OFF operator-generated storage-plane NetworkPolicies. This is an explicit opt-out
+                      of a §3.1 security invariant; while disabled the operator removes any policies it created and
+                      surfaces a NetworkPoliciesEnforced=False warning condition.
+                    type: boolean
+                type: object
               numSafekeepers:
                 default: 3
                 description: Decides how many safekeepers to run in the cluster.

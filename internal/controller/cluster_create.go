@@ -10,6 +10,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -18,6 +19,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	neonv1alpha1 "oltp.molnett.org/neon-operator/api/v1alpha1"
+	"oltp.molnett.org/neon-operator/specs/networkpolicy"
 	"oltp.molnett.org/neon-operator/specs/pgbouncer"
 	"oltp.molnett.org/neon-operator/specs/storagebroker"
 	"oltp.molnett.org/neon-operator/specs/storagecontroller"
@@ -48,8 +50,59 @@ func (r *ClusterReconciler) createClusterResources(ctx context.Context, cluster 
 		return err
 	}
 
+	log.Info("Reconciling storage-plane NetworkPolicies")
+	if err := r.reconcileNetworkPolicies(ctx, cluster); err != nil {
+		return err
+	}
+
 	log.Info("Reconciling PgBouncer")
 	return r.reconcilePgBouncer(ctx, cluster)
+}
+
+// reconcileNetworkPolicies brings up the storage-plane ingress allowlist (§3.1/§6). Generation is ON by
+// default; an explicit opt-out (spec.networkPolicy.disabled) tears down any policies the operator created
+// (level-triggered, like the pooler — they are owner-referenced to the still-alive Cluster, so owner-GC
+// won't collect them) and is surfaced as a NetworkPoliciesEnforced=False warning by updateStatus.
+func (r *ClusterReconciler) reconcileNetworkPolicies(ctx context.Context, cluster *neonv1alpha1.Cluster) error {
+	if cluster.NetworkPoliciesDisabled() {
+		return r.deleteNetworkPolicies(ctx, cluster)
+	}
+	for _, desired := range networkpolicy.All(cluster) {
+		np := desired
+		// Exact (not subset) comparison: a security allowlist must re-apply on ANY divergence so a
+		// Force SSA prunes both an injected EXTRA ingress rule and a stale entry left by a narrowing
+		// of the operator's own policy (DeepDerivative, a subset check, would miss both).
+		if err := utils.ReconcileSSA(ctx, r.Client, r.Scheme, cluster, np, func(cur *networkingv1.NetworkPolicy) bool {
+			return !equality.Semantic.DeepEqual(np.Spec, cur.Spec)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// deleteNetworkPolicies best-effort removes the operator-generated storage-plane policies on opt-out. It
+// derives the names from networkpolicy.All so a future generator (e.g. P2.5d storcon ingress) is torn
+// down automatically, and only deletes a policy this Cluster actually controls — so opt-out can never
+// clobber a same-named user/third-party policy.
+func (r *ClusterReconciler) deleteNetworkPolicies(ctx context.Context, cluster *neonv1alpha1.Cluster) error {
+	for _, gen := range networkpolicy.All(cluster) {
+		var existing networkingv1.NetworkPolicy
+		if err := r.Get(ctx, client.ObjectKey{Name: gen.GetName(), Namespace: cluster.Namespace}, &existing); err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return err
+		}
+		if ref := metav1.GetControllerOf(&existing); ref == nil || ref.UID != cluster.UID {
+			// not ours — leave it alone.
+			continue
+		}
+		if err := r.Delete(ctx, &existing); err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *ClusterReconciler) reconcileJWTKeys(ctx context.Context, cluster *neonv1alpha1.Cluster) error {

@@ -59,6 +59,27 @@ type ClusterSpec struct {
 	// consumed namespace-locally, matching BucketCredentialsSecret).
 	// +optional
 	ControlPlaneDatabaseSecret *corev1.SecretReference `json:"controlPlaneDatabaseSecret,omitempty"`
+
+	// NetworkPolicy controls the operator-generated storage-plane NetworkPolicy allowlist (§3.1/§6).
+	// Generation is ON by default (the policies are part of the §3.1 security invariant); set
+	// disabled=true as an explicit opt-out, which the operator surfaces as a warning condition.
+	// +optional
+	NetworkPolicy *NetworkPolicyConfig `json:"networkPolicy,omitempty"`
+}
+
+// NetworkPolicyConfig configures generation of the storage-plane NetworkPolicy allowlist (§3.1/§6).
+type NetworkPolicyConfig struct {
+	// Disabled turns OFF operator-generated storage-plane NetworkPolicies. This is an explicit opt-out
+	// of a §3.1 security invariant; while disabled the operator removes any policies it created and
+	// surfaces a NetworkPoliciesEnforced=False warning condition.
+	// +optional
+	Disabled bool `json:"disabled,omitempty"`
+}
+
+// NetworkPoliciesDisabled reports whether storage-plane NetworkPolicy generation has been opted out.
+// Absent config means enabled (default-on), matching the §6 "mandatory, explicit opt-out" contract.
+func (c *Cluster) NetworkPoliciesDisabled() bool {
+	return c.Spec.NetworkPolicy != nil && c.Spec.NetworkPolicy.Disabled
 }
 
 // ClusterStatus defines the observed state of Cluster.

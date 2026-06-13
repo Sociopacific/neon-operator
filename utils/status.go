@@ -50,6 +50,10 @@ const (
 	ConditionTimelineCreated          = "TimelineCreated"
 	ConditionComputeReady             = "ComputeReady"
 	ConditionResourcesReady           = "ResourcesReady"
+	// ConditionNetworkPoliciesEnforced reflects the storage-plane NetworkPolicy allowlist (§3.1/§6):
+	// True when the operator generates the policies, False (reason OptedOut) as a WARNING when an
+	// operator has explicitly disabled them. It does NOT gate Available — it surfaces a security risk.
+	ConditionNetworkPoliciesEnforced = "NetworkPoliciesEnforced"
 )
 
 const (
@@ -70,6 +74,7 @@ const (
 	ReasonNonConformant                = "NonConformant"
 	ReasonProbeFailed                  = "ProbeFailed"
 	ReasonResizeNotApplied             = "ResizeNotApplied"
+	ReasonOptedOut                     = "OptedOut"
 )
 
 // StatusObject is implemented by every CRD with a Status subresource so PatchStatus

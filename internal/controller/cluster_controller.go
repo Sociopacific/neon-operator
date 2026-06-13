@@ -23,6 +23,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -64,6 +65,7 @@ type ClusterReconciler struct {
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=networking.k8s.io,resources=networkpolicies,verbs=get;list;watch;create;update;patch;delete
 
 func (r *ClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
@@ -140,6 +142,9 @@ func (r *ClusterReconciler) updateStatus(ctx context.Context, cluster *neonv1alp
 	// Colocation warning (§3.1): does NOT gate Available — surfaces a failure-domain risk.
 	coloEval, coloated, coloMsg := r.evaluateColocation(ctx, cluster)
 
+	// Storage-plane NetworkPolicy opt-out warning (§3.1/§6): also non-gating.
+	npDisabled := cluster.NetworkPoliciesDisabled()
+
 	// Continuous conformance-probe (§4.4): reflected as its own condition, also not gating Available
 	// (the BYO DB is the customer's contour; we surface, not block).
 	probeStatus, probeRes := r.probeControlPlaneDB(ctx, cluster)
@@ -180,6 +185,20 @@ func (r *ClusterReconciler) updateStatus(ctx context.Context, cluster *neonv1alp
 			utils.SetCondition(c, conds, utils.ConditionControlPlaneDBConformant, metav1.ConditionTrue, probeRes.Reason, probeRes.Message)
 		default:
 			utils.SetCondition(c, conds, utils.ConditionControlPlaneDBConformant, metav1.ConditionFalse, probeRes.Reason, probeRes.Message)
+		}
+
+		switch {
+		case npDisabled:
+			utils.SetCondition(c, conds, utils.ConditionNetworkPoliciesEnforced, metav1.ConditionFalse, utils.ReasonOptedOut,
+				"storage-plane NetworkPolicies are disabled via spec.networkPolicy.disabled (§3.1/§6 security invariant opted out)")
+		case reconcileErr != nil:
+			// The reconcile (which includes generating the policies) failed; don't claim the allowlist
+			// is in place. (Actual packet enforcement still depends on the cluster's CNI.)
+			utils.SetCondition(c, conds, utils.ConditionNetworkPoliciesEnforced, metav1.ConditionUnknown, utils.ReasonReconciling,
+				"storage-plane NetworkPolicy generation has not completed (reconcile error)")
+		default:
+			utils.SetCondition(c, conds, utils.ConditionNetworkPoliciesEnforced, metav1.ConditionTrue, utils.ReasonAsExpected,
+				"storage-plane NetworkPolicy allowlist generated (packet enforcement depends on the CNI)")
 		}
 
 		if reconcileErr != nil {
@@ -237,6 +256,8 @@ func (r *ClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&corev1.ConfigMap{}).
 		// Owned Secrets (internal CA, JWT keys) self-heal on deletion/change.
 		Owns(&corev1.Secret{}).
+		// Storage-plane NetworkPolicies (§3.1/§6) self-heal on deletion/change.
+		Owns(&networkingv1.NetworkPolicy{}).
 		// Watch the BYO DB Secrets (not owned) so credential rotation triggers an immediate
 		// reconcile — the pooler rollout (resourceVersion annotation) and conformance-probe must
 		// not depend solely on the periodic probe requeue.

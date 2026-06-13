@@ -1,0 +1,32 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  creationTimestamp: null
+  labels:
+    app.kubernetes.io/managed-by: neon-operator
+    molnett.org/cluster: test-cluster
+  name: test-cluster-pageserver-netpol
+  namespace: neon
+spec:
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          molnett.org/cluster: test-cluster
+          molnett.org/component: compute
+    ports:
+    - port: 6400
+      protocol: TCP
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: test-cluster-storage-controller
+    ports:
+    - port: 9898
+      protocol: TCP
+  podSelector:
+    matchLabels:
+      molnett.org/cluster: test-cluster
+      molnett.org/component: pageserver
+  policyTypes:
+  - Ingress
