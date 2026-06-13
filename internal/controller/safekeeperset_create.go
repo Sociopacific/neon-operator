@@ -8,7 +8,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -47,7 +46,6 @@ func (r *SafekeeperSetReconciler) createSafekeeperSetResources(ctx context.Conte
 	if bytes := safekeeperset.DiskBytes(set.Spec); bytes <= 0 {
 		return nil, fmt.Errorf("computed safekeeper disk size is non-positive (%d bytes); check sizing inputs", bytes)
 	}
-	wantSize := resource.MustParse(safekeeperset.DiskQuantity(set.Spec))
 
 	expectedSTS := map[string]bool{}
 	for idx := int32(0); idx < set.Spec.Replicas; idx++ {
@@ -68,19 +66,19 @@ func (r *SafekeeperSetReconciler) createSafekeeperSetResources(ctx context.Conte
 			return resizeBlocked, err
 		}
 
-		// VolumeClaimTemplates are immutable: if an EXISTING member STS has a different disk request
-		// than the freshly-computed §3.6 size, do NOT attempt the (forbidden) patch — that would
-		// hot-loop forever and falsely report ResourceCreateFailed. Leave it serving at the old size
-		// and surface a resize-pending condition; in-place PVC growth is a follow-up (P2.5/later).
+		// VolumeClaimTemplates are immutable: if an EXISTING member STS differs from the freshly-built
+		// one in an immutable volume field (the §3.6 disk size, or an explicit storage class), do NOT
+		// attempt the (forbidden) patch — that would hot-loop forever and falsely report
+		// ResourceCreateFailed. Leave it serving at the old volume and surface a resize-pending
+		// condition; in-place PVC growth is a follow-up (P2.5/later).
+		sts := safekeeper.StatefulSet(member, cluster.Spec.NeonImage, &bucketSecret)
 		var existing appsv1.StatefulSet
 		if getErr := r.Get(ctx, types.NamespacedName{Name: stsName, Namespace: set.Namespace}, &existing); getErr == nil {
-			if cur := currentSTSStorage(&existing); cur != nil && !cur.Equal(wantSize) {
+			if stsVolumeImmutableDiff(&existing, sts) {
 				resizeBlocked = append(resizeBlocked, stsName)
 				continue
 			}
 		}
-
-		sts := safekeeper.StatefulSet(member, cluster.Spec.NeonImage, &bucketSecret)
 		if err := utils.ReconcileSSA(ctx, r.Client, r.Scheme, set, sts, func(cur *appsv1.StatefulSet) bool {
 			return !equality.Semantic.DeepDerivative(sts.Spec, cur.Spec)
 		}); err != nil {
@@ -95,13 +93,41 @@ func (r *SafekeeperSetReconciler) createSafekeeperSetResources(ctx context.Conte
 	return resizeBlocked, nil
 }
 
-// currentSTSStorage returns the storage request of a member STS's first VolumeClaimTemplate.
-func currentSTSStorage(sts *appsv1.StatefulSet) *resource.Quantity {
+// stsVolumeImmutableDiff reports whether an existing member STS's PVC template differs from the intended
+// one in a field a StatefulSet treats as IMMUTABLE — the storage request size or an explicitly-set
+// storage class. When it does, the reconciler must NOT attempt the (forbidden) in-place Apply, which
+// would hot-loop forever and falsely report ResourceCreateFailed; the member keeps serving at the old
+// volume and the caller surfaces a non-retrying ResizeNotApplied condition instead. Shared by both the
+// SafekeeperSet and PageserverSet reconcilers.
+//
+// A nil intended StorageClassName means "cluster default": the live PVC carries the API-defaulted class
+// name, which cannot be meaningfully compared to nil, so a class change is only flagged when the intended
+// class is explicitly set — otherwise every reconcile would falsely wedge on the defaulted value.
+func stsVolumeImmutableDiff(existing, intended *appsv1.StatefulSet) bool {
+	ex := vct0(existing)
+	in := vct0(intended)
+	if ex == nil || in == nil {
+		return false
+	}
+	exSize := ex.Spec.Resources.Requests[corev1.ResourceStorage]
+	inSize := in.Spec.Resources.Requests[corev1.ResourceStorage]
+	if !exSize.Equal(inSize) {
+		return true
+	}
+	if in.Spec.StorageClassName != nil {
+		if ex.Spec.StorageClassName == nil || *ex.Spec.StorageClassName != *in.Spec.StorageClassName {
+			return true
+		}
+	}
+	return false
+}
+
+// vct0 returns a member STS's first VolumeClaimTemplate, or nil when it has none.
+func vct0(sts *appsv1.StatefulSet) *corev1.PersistentVolumeClaim {
 	if len(sts.Spec.VolumeClaimTemplates) == 0 {
 		return nil
 	}
-	q := sts.Spec.VolumeClaimTemplates[0].Spec.Resources.Requests[corev1.ResourceStorage]
-	return &q
+	return &sts.Spec.VolumeClaimTemplates[0]
 }
 
 // pruneOrphanMembers deletes member StatefulSets (and their Services + PVCs) that belong to this Set

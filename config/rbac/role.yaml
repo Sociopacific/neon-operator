@@ -39,6 +39,7 @@ rules:
   - branches
   - clusters
   - pageservers
+  - pageserversets
   - projects
   - safekeepers
   - safekeepersets
@@ -56,6 +57,7 @@ rules:
   - branches/finalizers
   - clusters/finalizers
   - pageservers/finalizers
+  - pageserversets/finalizers
   - projects/finalizers
   - safekeepers/finalizers
   - safekeepersets/finalizers
@@ -67,6 +69,7 @@ rules:
   - branches/status
   - clusters/status
   - pageservers/status
+  - pageserversets/status
   - projects/status
   - safekeepers/status
   - safekeepersets/status
