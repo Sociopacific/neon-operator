@@ -1,3 +1,18 @@
-# S4 netpol enforcement latency (kube-burner netpolLatency connection-test)
-DPv2 (Cilium/eBPF, GKE cw 12 nodes, 2026-06-13): Ready P50=2268ms P99=4275ms max=4563ms; MinReady P50=1524ms P99=3516ms
-Это 'норма' rfc:400. Деградационная точка (Calico/iptables) — отдельным кластером ниже.
+# S4 netpol enforcement latency (kube-burner netpolLatency, connection-based) — 2026-06-13
+DPv2  (eBPF,    12 nodes): Ready P50=2268 P99=4275 max=4563ms; MinReady P50=1524 P99=3516ms
+Calico(iptables, 6 nodes): Ready P50=1267 P99=3248 max=3748ms; MinReady P50=1059 P99=2472ms
+
+ОГОВОРКИ (критичны — без них выводы артефактны):
+- Сравнение DPv2 vs Calico НЕ контролируемое: разный node-count (12 vs 6, квота), одиночные прогоны,
+  выборка ~18 точек. «Calico быстрее» НЕ утверждается — это вероятный артефакт условий.
+- kube-burner netpolLatency = время от создания политики до УСПЕШНОГО соединения через connection-test;
+  включает probe-retry интервал клиента → верхняя граница, не чистое программирование dataplane.
+- rfc:400 настоящая суть — НАБЛЮДАЕМОСТЬ: GKE DPv2 НЕ отдаёт cilium policy-revision/implementation-delay
+  метрики пользователю (research §1.7) → «наблюдаемой нормы готовности политики» на managed GKE НЕТ.
+
+ВЫВОД (несущий, не зависит от CNI-сравнения): enforcement-латентность netpol на managed GKE —
+СЕКУНДНОГО масштаба (P99 3-4с) на обоих dataplane. Если identity-шаг wake ждёт подтверждения
+enforcement (§4.5 rfc:396/400), это ОДНО доминирует над бюджетом wake p99 ≫ цели 1.5с (§3.7) и
+≫ API-бюджетов S3 (sub-2с) и replenish. ⇒ вход в 1.10: либо wake НЕ гейтить на netpol-подтверждении,
+либо пересмотреть цель wake p99 на managed CNI. (probe-quantization-оговорка выше — перепроверить
+в 4.x на проде с реальным трафиком.)

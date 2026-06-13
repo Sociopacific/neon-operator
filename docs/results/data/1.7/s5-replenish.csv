@@ -1,0 +1,7 @@
+phase,zone,node,create_to_ready_s
+cold,us-central1-a,gke-cw-default-pool-30880cd1-tnl9,27
+cold,us-central1-c,gke-cw-default-pool-9e0db44a-5f63,26
+cold,us-central1-b,gke-cw-default-pool-b582c8a5-hj0p,18
+warm,us-central1-a,gke-cw-default-pool-30880cd1-tnl9,0
+warm,us-central1-c,gke-cw-default-pool-9e0db44a-5f63,1
+warm,us-central1-b,gke-cw-default-pool-b582c8a5-hj0p,1

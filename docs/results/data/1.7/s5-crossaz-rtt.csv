@@ -1,0 +1,3 @@
+kind,from_zone,to_zone,rtt_avg_ms
+same-zone,us-central1-a,us-central1-a,0.122
+cross-zone,us-central1-c,us-central1-a,1.290

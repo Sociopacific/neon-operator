@@ -1,0 +1,11 @@
+# S5 — облачные точки D.13 (GKE 3 ноды/3 зоны us-central1, K8s 1.36-gke, 2026-06-13)
+Replenish compute-образа 1.76ГБ (create→Ready):
+  COLD (нода без образа, pull из Artifact Registry): 18-27s (зоны a/b/c: 27/18/26)
+  WARM (prepull DaemonSet, pull≈0):                  0-1s
+  ⇒ §3.7 «pull≈0 при prepull» ПОДТВЕРЖДЕНО на реальном GKE; с compute_ctl Empty (~100-180мс, 1.8/kind,
+    портативно) тёплый replenish ≈1-2с = «единицы секунд». ХОЛОДНЫЙ штраф ~20-27с — пополнение пула
+    на свежей ноде (scale-up/AZ-recovery до прогрева prepull-DS) НЕ «единицы секунд» — вход в §3.7/§8.16.
+Кросс-AZ RTT (busybox ping, 20 пакетов): same-zone 0.122мс, cross-zone 1.290мс (+1.2мс, ~10x).
+  ⇒ latency-штраф кросс-AZ claim мизерный; реальная цена кросс-AZ basebackup = bandwidth + $0.01/ГБ
+    egress — требует стенда PS/SK (НЕ измерено: per-AZ pool-claim и кросс-AZ basebackup throughput —
+    остаются на focused-замер/4.x; см. отчёт 1.7 «не покрыто»).
