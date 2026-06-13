@@ -1,0 +1,266 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.18.0
+  name: routerfleets.neon.oltp.molnett.org
+spec:
+  group: neon.oltp.molnett.org
+  names:
+    kind: RouterFleet
+    listKind: RouterFleetList
+    plural: routerfleets
+    singular: routerfleet
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.cluster
+      name: Cluster
+      type: string
+    - jsonPath: .spec.replicas
+      name: Replicas
+      type: integer
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: RouterFleet is the Schema for the routerfleets API — the proxy
+          fleet (§3.2/§3.8).
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              RouterFleetSpec is the desired state of the proxy fleet (§3.2/§3.8): upstream Neon proxy replicas
+              behind an L4 LB. SNI and non-SNI routing are inherent upstream behaviors (not configured here); the
+              configurable surface is replicas, the per-endpoint TLS, the project_info/node_info caches, the
+              connect_compute_lock, and the control-plane request timeout. The per-source-IP rate-limiter is an
+              L4/CP-sourced layer (§4.1) and is intentionally not a fleet field.
+            properties:
+              cluster:
+                description: Cluster is the NeonCluster this fleet fronts.
+                minLength: 1
+                type: string
+              connectComputeLock:
+                default: {}
+                description: |-
+                  ConnectComputeLock mirrors the upstream proxy connect_compute_lock (§2/E.1): shards 64, permits
+                  100, epoch 10m, timeout 10ms. The other upstream lock (wake_compute_lock, permits=0 = off) and the
+                  retry-wake schedule (8×100ms×1.6) are intentionally left upstream-fixed for this iteration.
+                properties:
+                  epochSeconds:
+                    default: 600
+                    format: int32
+                    maximum: 86400
+                    minimum: 1
+                    type: integer
+                  permits:
+                    default: 100
+                    format: int32
+                    maximum: 1000000
+                    minimum: 1
+                    type: integer
+                  shards:
+                    default: 64
+                    format: int32
+                    maximum: 65536
+                    minimum: 1
+                    type: integer
+                  timeoutMillis:
+                    default: 10
+                    format: int32
+                    maximum: 60000
+                    minimum: 1
+                    type: integer
+                type: object
+              cplaneRequestTimeoutMillis:
+                default: 1000
+                description: |-
+                  CplaneRequestTimeoutMillis bounds the per-request control-plane client timeout T (§4.3в). With
+                  the retry-wake schedule it defines the client-visible wake deadline W (the §7 SLO p999 ceiling);
+                  without it the proxy inherits the ~60s upstream per-request wall. Default ~1s; the T <= failover
+                  (~6s) coordination is a cross-store reconciler invariant (not CEL).
+                format: int32
+                maximum: 60000
+                minimum: 1
+                type: integer
+              directRoutingEnabled:
+                description: |-
+                  DirectRoutingEnabled turns on the end-to-end channel-binding listener (§3.8). Per-endpoint
+                  alwaysOn vs scale-to-zero is a catalog (control-plane DB) policy, not a fleet-wide switch — this
+                  flag only enables the listener capability on the fleet.
+                type: boolean
+              nodeInfoCache:
+                default: {}
+                description: |-
+                  NodeInfoCache sizes the proxy's node_info cache (compute address resolution, §4.1/§4.4). Defaults
+                  are the upstream pin's (E.1: size 4000, idle_ttl 4m). NOTE (§4.4): 4000 is the pin literal but is
+                  BELOW the active set (~2×10⁴); production must raise Size to >= the active set per cluster.
+                  idleTtlSeconds must stay below the catalog's scaleToZero.afterSeconds — enforced by the reconciler,
+                  not CEL (the sides live in different stores, §3.2).
+                properties:
+                  idleTtlSeconds:
+                    default: 240
+                    format: int32
+                    maximum: 86400
+                    minimum: 1
+                    type: integer
+                  size:
+                    default: 4000
+                    format: int32
+                    maximum: 10000000
+                    minimum: 1
+                    type: integer
+                type: object
+              projectInfoCache:
+                default: {}
+                description: |-
+                  ProjectInfoCache sizes the proxy's project_info cache (auth/verifier resolution, §4.1). Defaults
+                  are the upstream pin's (E.1: size 10000, ttl 4m, max_roles 10). Maximums are typo/units backstops.
+                properties:
+                  maxRoles:
+                    default: 10
+                    format: int32
+                    maximum: 100000
+                    minimum: 1
+                    type: integer
+                  size:
+                    default: 10000
+                    format: int32
+                    maximum: 10000000
+                    minimum: 1
+                    type: integer
+                  ttlSeconds:
+                    default: 240
+                    format: int32
+                    maximum: 86400
+                    minimum: 1
+                    type: integer
+                type: object
+              replicas:
+                default: 2
+                format: int32
+                minimum: 1
+                type: integer
+              tls:
+                default: {}
+                description: |-
+                  RouterTLS configures the proxy fleet's wildcard TLS (per-endpoint SNI, §3.8). Today only the BYO
+                  path (CertSecretRef) is wired; cert-manager (ACME DNS-01) issuance — which also needs a wildcard
+                  domain/issuerRef, likely NeonCluster-global per §4.5 — is a follow-up (P2.4/P2.5), not modelled here.
+                properties:
+                  certSecretRef:
+                    description: CertSecretRef references a BYO wildcard TLS secret
+                      in the cluster's namespace.
+                    properties:
+                      name:
+                        description: name is unique within a namespace to reference
+                          a secret resource.
+                        type: string
+                      namespace:
+                        description: namespace defines the space within which the
+                          secret name must be unique.
+                        type: string
+                    type: object
+                    x-kubernetes-map-type: atomic
+                type: object
+                x-kubernetes-validations:
+                - message: tls.certSecretRef.name must be non-empty when certSecretRef
+                    is set
+                  rule: '!has(self.certSecretRef) || (has(self.certSecretRef.name)
+                    && size(self.certSecretRef.name) > 0)'
+            required:
+            - cluster
+            type: object
+          status:
+            description: RouterFleetStatus is the observed state of a RouterFleet.
+            properties:
+              conditions:
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              observedGeneration:
+                format: int64
+                type: integer
+            type: object
+        required:
+        - metadata
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

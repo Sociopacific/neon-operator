@@ -77,10 +77,12 @@ spec:
                   rule: has(self.databaseSecretRef.name) && size(self.databaseSecretRef.name)
                     > 0
               defaults:
+                default: {}
                 description: Defaults are the default storage pools materialized by
                   the operator.
                 properties:
                   pageservers:
+                    default: {}
                     description: NeonPageserverDefaults is the default pageserver
                       pool materialized by the operator.
                     properties:
@@ -97,6 +99,7 @@ spec:
                         type: string
                     type: object
                   safekeepers:
+                    default: {}
                     description: NeonSafekeeperDefaults is the default safekeeper
                       pool materialized by the operator.
                     properties:
@@ -206,6 +209,7 @@ spec:
                 - full
                 type: string
               proxyBus:
+                default: {}
                 description: |-
                   NeonProxyBus configures the Redis-compatible proxy bus (cache invalidation / cancellation, §4.1).
                   Its state is loseable.

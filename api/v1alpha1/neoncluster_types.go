@@ -127,8 +127,10 @@ type NeonSafekeeperDefaults struct {
 // NeonClusterDefaults are the default storage pools the operator materializes for a NeonCluster.
 type NeonClusterDefaults struct {
 	// +optional
+	// +kubebuilder:default:={}
 	Pageservers NeonPageserverDefaults `json:"pageservers,omitempty"`
 	// +optional
+	// +kubebuilder:default:={}
 	Safekeepers NeonSafekeeperDefaults `json:"safekeepers,omitempty"`
 }
 
@@ -153,6 +155,7 @@ type NeonClusterSpec struct {
 	StorageController NeonStorageController `json:"storageController"`
 
 	// +optional
+	// +kubebuilder:default:={}
 	ProxyBus NeonProxyBus `json:"proxyBus,omitempty"`
 
 	// GateFleet configures the sharded gate fleet (§4.3).
@@ -160,6 +163,7 @@ type NeonClusterSpec struct {
 
 	// Defaults are the default storage pools materialized by the operator.
 	// +optional
+	// +kubebuilder:default:={}
 	Defaults NeonClusterDefaults `json:"defaults,omitempty"`
 }
 

@@ -10,6 +10,8 @@ resources:
 - bases/neon.oltp.molnett.org_neonclusters.yaml
 - bases/neon.oltp.molnett.org_pageserversets.yaml
 - bases/neon.oltp.molnett.org_safekeepersets.yaml
+- bases/neon.oltp.molnett.org_routerfleets.yaml
+- bases/neon.oltp.molnett.org_poolerfleets.yaml
 # +kubebuilder:scaffold:crdkustomizeresource
 
 patches:
