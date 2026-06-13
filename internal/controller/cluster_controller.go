@@ -82,6 +82,11 @@ func (r *ClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		cpdbprobe.Delete(req.Name, req.Namespace)
 		return ctrl.Result{}, nil
 	}
+	if !cluster.DeletionTimestamp.IsZero() {
+		// Being deleted: don't re-create child resources during the grace window (owner-ref GC
+		// handles teardown). No finalizer is registered, so nothing else to do here.
+		return ctrl.Result{}, nil
+	}
 
 	ctx = context.WithValue(ctx, utils.ClusterNameKey, cluster.Name)
 
@@ -230,6 +235,8 @@ func (r *ClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
 		Owns(&corev1.ConfigMap{}).
+		// Owned Secrets (internal CA, JWT keys) self-heal on deletion/change.
+		Owns(&corev1.Secret{}).
 		// Watch the BYO DB Secrets (not owned) so credential rotation triggers an immediate
 		// reconcile — the pooler rollout (resourceVersion annotation) and conformance-probe must
 		// not depend solely on the periodic probe requeue.

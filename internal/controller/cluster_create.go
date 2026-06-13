@@ -32,6 +32,12 @@ func (r *ClusterReconciler) createClusterResources(ctx context.Context, cluster 
 		return err
 	}
 
+	// PKI sync-wave (§10): the internal CA precedes the components that will present/verify certs.
+	log.Info("Reconciling internal CA")
+	if err := r.reconcileInternalCA(ctx, cluster); err != nil {
+		return err
+	}
+
 	log.Info("Reconciling storage controller")
 	if err := r.reconcileStorageController(ctx, cluster); err != nil {
 		return err
@@ -89,7 +95,11 @@ func (r *ClusterReconciler) reconcileJWTKeys(ctx context.Context, cluster *neonv
 	if err := ctrl.SetControllerReference(cluster, jwtSecret, r.Scheme); err != nil {
 		return fmt.Errorf("failed to set controller reference: %w", err)
 	}
-	return r.Create(ctx, jwtSecret)
+	// Tolerate AlreadyExists: the existence Get is cache-served and can lag a fresh Create.
+	if err := r.Create(ctx, jwtSecret); err != nil && !apierrors.IsAlreadyExists(err) {
+		return err
+	}
+	return nil
 }
 
 func (r *ClusterReconciler) reconcileStorageController(ctx context.Context, cluster *neonv1alpha1.Cluster) error {
