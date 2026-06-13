@@ -26,8 +26,9 @@ type StorageConfig struct {
 	// +optional
 	StorageClass *string `json:"storageClass,omitempty"`
 
-	// Size of the PVCs.
-	// kubebuilder:default:=10Gi
+	// Size of the PVCs. Must be a non-empty resource.Quantity; defaults to 10Gi when omitted.
+	// +kubebuilder:default:="10Gi"
+	// +kubebuilder:validation:MinLength:=1
 	Size string `json:"size"`
 }
 

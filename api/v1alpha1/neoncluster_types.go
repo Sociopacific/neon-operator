@@ -109,8 +109,9 @@ type NeonPageserverDefaults struct {
 
 // NeonSafekeeperDefaults is the default safekeeper pool materialized by the operator.
 type NeonSafekeeperDefaults struct {
+	// Safekeepers form a Paxos quorum, so at least 3 (matches SafekeeperSet, RFC §3.6).
 	// +kubebuilder:default:=3
-	// +kubebuilder:validation:Minimum:=1
+	// +kubebuilder:validation:Minimum:=3
 	Replicas int32 `json:"replicas,omitempty"`
 
 	// TopologySpread is the spread domain for safekeeper placement (e.g. zone).

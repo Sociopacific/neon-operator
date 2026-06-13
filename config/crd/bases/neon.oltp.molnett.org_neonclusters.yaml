@@ -102,8 +102,10 @@ spec:
                     properties:
                       replicas:
                         default: 3
+                        description: Safekeepers form a Paxos quorum, so at least
+                          3 (matches SafekeeperSet, RFC §3.6).
                         format: int32
-                        minimum: 1
+                        minimum: 3
                         type: integer
                       s3OutageSurvivalSeconds:
                         default: 3600

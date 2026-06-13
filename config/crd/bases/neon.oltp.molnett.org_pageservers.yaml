@@ -77,9 +77,10 @@ spec:
                 description: PVC configuration
                 properties:
                   size:
-                    description: |-
-                      Size of the PVCs.
-                      kubebuilder:default:=10Gi
+                    default: 10Gi
+                    description: Size of the PVCs. Must be a non-empty resource.Quantity;
+                      defaults to 10Gi when omitted.
+                    minLength: 1
                     type: string
                   storageClass:
                     description: Name of the storage class to use for PVCs.
