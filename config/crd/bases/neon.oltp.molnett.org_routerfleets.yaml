@@ -163,13 +163,17 @@ spec:
               tls:
                 default: {}
                 description: |-
-                  RouterTLS configures the proxy fleet's wildcard TLS (per-endpoint SNI, §3.8). Today only the BYO
-                  path (CertSecretRef) is wired; cert-manager (ACME DNS-01) issuance — which also needs a wildcard
-                  domain/issuerRef, likely NeonCluster-global per §4.5 — is a follow-up (P2.4/P2.5), not modelled here.
+                  RouterTLS configures the proxy fleet's wildcard front TLS (per-endpoint SNI, §3.8). Two mutually
+                  exclusive modes: BYO (certSecretRef alone — the operator mounts a user-supplied secret) or
+                  cert-manager (domain + issuerRef + certSecretRef — the operator emits a Certificate for *.<domain>
+                  that writes certSecretRef; wired when the proxy fleet deploys, P4.1). The front cert is a SEPARATE
+                  entity from the internal compute CA (§6/P2.4) — they do not intersect.
                 properties:
                   certSecretRef:
-                    description: CertSecretRef references a BYO wildcard TLS secret
-                      in the cluster's namespace.
+                    description: |-
+                      CertSecretRef is the TLS secret the proxy mounts: BYO content, or the cert-manager output. The
+                      secret must live in the fleet's namespace (the namespace field is ignored — cert-manager writes,
+                      and the proxy mounts, namespace-locally).
                     properties:
                       name:
                         description: name is unique within a namespace to reference
@@ -181,12 +185,38 @@ spec:
                         type: string
                     type: object
                     x-kubernetes-map-type: atomic
+                  domain:
+                    description: |-
+                      Domain is the wildcard base (an apex domain, no leading "*." or dot) for cert-manager issuance;
+                      the front cert covers *.<domain> (a single label, so it also covers the -pooler SNI names, §3.8).
+                    pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)+[a-z]{2,}$
+                    type: string
+                  issuerRef:
+                    description: IssuerRef selects the cert-manager issuer for cert-manager
+                      mode.
+                    properties:
+                      kind:
+                        default: ClusterIssuer
+                        enum:
+                        - Issuer
+                        - ClusterIssuer
+                        type: string
+                      name:
+                        minLength: 1
+                        type: string
+                    required:
+                    - name
+                    type: object
                 type: object
                 x-kubernetes-validations:
                 - message: tls.certSecretRef.name must be non-empty when certSecretRef
                     is set
                   rule: '!has(self.certSecretRef) || (has(self.certSecretRef.name)
                     && size(self.certSecretRef.name) > 0)'
+                - message: cert-manager mode requires domain + issuerRef + certSecretRef
+                    together (or set none for BYO)
+                  rule: (!has(self.domain) && !has(self.issuerRef)) || (has(self.domain)
+                    && size(self.domain) > 0 && has(self.issuerRef) && has(self.certSecretRef))
             required:
             - cluster
             type: object

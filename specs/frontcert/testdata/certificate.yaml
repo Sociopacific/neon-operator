@@ -1,0 +1,26 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  labels:
+    app.kubernetes.io/component: front-tls
+    app.kubernetes.io/name: test-cluster-router
+  name: test-cluster-router-front-tls
+  namespace: neon
+spec:
+  dnsNames:
+  - '*.db.example.com'
+  duration: 2160h
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: neon-acme
+  privateKey:
+    algorithm: ECDSA
+    rotationPolicy: Always
+    size: 256
+  renewBefore: 720h
+  secretName: front-tls
+  usages:
+  - digital signature
+  - key encipherment
+  - server auth

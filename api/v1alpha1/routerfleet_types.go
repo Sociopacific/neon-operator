@@ -21,14 +21,39 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// RouterTLS configures the proxy fleet's wildcard TLS (per-endpoint SNI, §3.8). Today only the BYO
-// path (CertSecretRef) is wired; cert-manager (ACME DNS-01) issuance — which also needs a wildcard
-// domain/issuerRef, likely NeonCluster-global per §4.5 — is a follow-up (P2.4/P2.5), not modelled here.
+// RouterCertIssuerRef points at a cert-manager Issuer/ClusterIssuer that issues the wildcard front
+// cert (ACME DNS-01, §3.8).
+type RouterCertIssuerRef struct {
+	// +kubebuilder:validation:MinLength:=1
+	Name string `json:"name"`
+	// +kubebuilder:default:=ClusterIssuer
+	// +kubebuilder:validation:Enum=Issuer;ClusterIssuer
+	Kind string `json:"kind,omitempty"`
+}
+
+// RouterTLS configures the proxy fleet's wildcard front TLS (per-endpoint SNI, §3.8). Two mutually
+// exclusive modes: BYO (certSecretRef alone — the operator mounts a user-supplied secret) or
+// cert-manager (domain + issuerRef + certSecretRef — the operator emits a Certificate for *.<domain>
+// that writes certSecretRef; wired when the proxy fleet deploys, P4.1). The front cert is a SEPARATE
+// entity from the internal compute CA (§6/P2.4) — they do not intersect.
 // +kubebuilder:validation:XValidation:rule="!has(self.certSecretRef) || (has(self.certSecretRef.name) && size(self.certSecretRef.name) > 0)",message="tls.certSecretRef.name must be non-empty when certSecretRef is set"
+// +kubebuilder:validation:XValidation:rule="(!has(self.domain) && !has(self.issuerRef)) || (has(self.domain) && size(self.domain) > 0 && has(self.issuerRef) && has(self.certSecretRef))",message="cert-manager mode requires domain + issuerRef + certSecretRef together (or set none for BYO)"
 type RouterTLS struct {
-	// CertSecretRef references a BYO wildcard TLS secret in the cluster's namespace.
+	// CertSecretRef is the TLS secret the proxy mounts: BYO content, or the cert-manager output. The
+	// secret must live in the fleet's namespace (the namespace field is ignored — cert-manager writes,
+	// and the proxy mounts, namespace-locally).
 	// +optional
 	CertSecretRef *corev1.SecretReference `json:"certSecretRef,omitempty"`
+
+	// Domain is the wildcard base (an apex domain, no leading "*." or dot) for cert-manager issuance;
+	// the front cert covers *.<domain> (a single label, so it also covers the -pooler SNI names, §3.8).
+	// +optional
+	// +kubebuilder:validation:Pattern=`^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)+[a-z]{2,}$`
+	Domain string `json:"domain,omitempty"`
+
+	// IssuerRef selects the cert-manager issuer for cert-manager mode.
+	// +optional
+	IssuerRef *RouterCertIssuerRef `json:"issuerRef,omitempty"`
 }
 
 // ProjectInfoCache sizes the proxy's project_info cache (auth/verifier resolution, §4.1). Defaults

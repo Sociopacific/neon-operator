@@ -4,6 +4,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -105,6 +106,40 @@ var _ = Describe("RouterFleet / PoolerFleet CEL validation", func() {
 		pf := validPoolerFleet("pf-nocluster", namespace)
 		pf.Spec.Cluster = ""
 		Expect(k8sClient.Create(ctx, pf)).ToNot(Succeed())
+	})
+
+	It("accepts BYO front TLS (certSecretRef alone) and rejects partial cert-manager mode", func() {
+		// BYO: certSecretRef only — accepted
+		byo := validRouterFleet("rf-byo", namespace)
+		byo.Spec.TLS = neonv1alpha1.RouterTLS{CertSecretRef: &corev1.SecretReference{Name: "front-tls", Namespace: namespace}}
+		Expect(k8sClient.Create(ctx, byo)).To(Succeed())
+
+		// cert-manager mode missing issuerRef — rejected (all-or-nothing)
+		bad := validRouterFleet("rf-cm-partial", namespace)
+		bad.Spec.TLS = neonv1alpha1.RouterTLS{
+			CertSecretRef: &corev1.SecretReference{Name: "front-tls", Namespace: namespace},
+			Domain:        "db.example.com",
+		}
+		Expect(k8sClient.Create(ctx, bad)).ToNot(Succeed())
+
+		// full cert-manager mode (domain + issuerRef + certSecretRef) — accepted
+		ok := validRouterFleet("rf-cm-full", namespace)
+		ok.Spec.TLS = neonv1alpha1.RouterTLS{
+			CertSecretRef: &corev1.SecretReference{Name: "front-tls", Namespace: namespace},
+			Domain:        "db.example.com",
+			IssuerRef:     &neonv1alpha1.RouterCertIssuerRef{Name: "neon-acme", Kind: "ClusterIssuer"},
+		}
+		Expect(k8sClient.Create(ctx, ok)).To(Succeed())
+	})
+
+	It("rejects an out-of-enum issuerRef kind", func() {
+		bad := validRouterFleet("rf-cm-kind", namespace)
+		bad.Spec.TLS = neonv1alpha1.RouterTLS{
+			CertSecretRef: &corev1.SecretReference{Name: "front-tls", Namespace: namespace},
+			Domain:        "db.example.com",
+			IssuerRef:     &neonv1alpha1.RouterCertIssuerRef{Name: "x", Kind: "Bogus"},
+		}
+		Expect(k8sClient.Create(ctx, bad)).ToNot(Succeed())
 	})
 
 	It("rejects a literal RouterFleet replicas:0 on the wire (Minimum)", func() {
