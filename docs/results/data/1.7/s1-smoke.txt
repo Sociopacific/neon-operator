@@ -1,0 +1,5 @@
+# S1 smoke (GKE cw, 3×e2-standard-2 spot, us-central1, DPv2, K8s 1.36-gke)
+AR-pull (Private Google Access): neon-compute-node-v17 1.76GB на 3 ноды = 32s (prepull DS)
+NAT-pull busybox: OK (приватные ноды → Cloud NAT → docker.io)
+apibudget churn=0: patch p50=270ms/p99=652ms, watch p50=273ms/p99=726ms, netpol-create p50=242ms/p99=566ms
+control-plane reachability: приватные ноды → master authorized networks пуст по умолчанию; фикс = --enable-dns-access (IAM, IP-независимо)

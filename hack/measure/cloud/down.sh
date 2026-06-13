@@ -16,8 +16,11 @@ snapshot() { # снимаем всё дешёвое, что исчезнет с 
 
 teardown() {
   local c=$1
+  # отменить TTL-таймер и дедлайн-файл (ранний снос — раньше жёсткого лимита)
+  [ -f "out/$c.ttl.pid" ] && { kill "$(cat "out/$c.ttl.pid")" 2>/dev/null || true; rm -f "out/$c.ttl.pid"; }
+  rm -f "out/$c.deadline"
   gcloud container clusters describe "$c" --zone $ZONE --project $PROJECT >/dev/null 2>&1 || { echo "[down] $c нет"; return 0; }
-  gcloud container clusters get-credentials "$c" --zone $ZONE --project $PROJECT 2>/dev/null || true
+  gcloud container clusters get-credentials "$c" --zone $ZONE --project $PROJECT --dns-endpoint 2>/dev/null || true
   snapshot "$c"
   gcloud container clusters delete "$c" --zone $ZONE --project $PROJECT --quiet
   # закрыть строку леджера: OPEN → часы и расчётная цена
