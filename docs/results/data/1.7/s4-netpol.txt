@@ -1,0 +1,3 @@
+# S4 netpol enforcement latency (kube-burner netpolLatency connection-test)
+DPv2 (Cilium/eBPF, GKE cw 12 nodes, 2026-06-13): Ready P50=2268ms P99=4275ms max=4563ms; MinReady P50=1524ms P99=3516ms
+Это 'норма' rfc:400. Деградационная точка (Calico/iptables) — отдельным кластером ниже.

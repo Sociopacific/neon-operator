@@ -1,0 +1,6 @@
+out/
+**/kube-burner-*.log
+kube-burner-*.log
+**/kube-burner/
+*.deadline
+*.ttl.pid

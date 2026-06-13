@@ -1,0 +1,7 @@
+# S2 churn-envelope атрибуция (GKE cw 12×e2-standard-2, DPv2, K8s 1.36-gke, 2026-06-13)
+Метод: свип темпа создания (kube-burner create job, qps=target, busybox prepull+IfNotPresent)
+Pulling-событий при burst 300: 0 (образ pre-present) → Ready-латентность НЕ pull-bound
+Вывод: PodScheduled (планировщик) держит >=50/s p99<=2.4s, 0x429, 0xFailedScheduling
+       Ready p99 6s->56s по 10->50/s — per-node kubelet/runtime startup throughput (не control-plane, не pull)
+Импликация RFC: wake-путь (§4.5) патчит готовый под (не создаёт) → не страдает;
+                replenish пула (§3.7) ограничен этим startup-throughput при всплеске

@@ -7,7 +7,9 @@ export NODE_LOCATIONS=us-central1-a,us-central1-b,us-central1-c
 export AR=us-central1-docker.pkg.dev/$PROJECT/neon
 export CHANNEL=rapid
 export MACHINE=${MACHINE:-e2-standard-2}
-export DISK="--disk-type=pd-balanced --disk-size=50"
+# pd-standard (HDD): болванкам диск не нужен, считается против DISKS_TOTAL_GB=4096, а не SSD_TOTAL_GB=500
+export DISK="--disk-type=pd-standard --disk-size=32"
+export DISK_GB_PER_NODE=32
 # имена кластеров: cw (норма, DPv2) / cw-calico (деградационная точка, iptables)
 export CLUSTER=${CLUSTER:-cw}
 # подовая болванка ≈ классу compute (prepull обнуляет pull) — см. research §1.7 п.1

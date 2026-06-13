@@ -1,0 +1,17 @@
+# 1.7/S2 — под для свипа темпа создания. Живёт до cleanup (kube-burner ждёт Ready и снимает латентность,
+# затем удаляет). Стоячее число ограничено N≤~1000 в драйвере (≤ ёмкости узлов). imagePullPolicy:
+# IfNotPresent + prepull = pull≈0 → Ready отражает старт контейнера, PodScheduled — чистый сигнал планировщика.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cp-{{.Iteration}}-{{.Replica}}
+  labels: {group: churn-rate}
+spec:
+  terminationGracePeriodSeconds: 0
+  containers:
+    - name: c
+      image: {{ .image }}
+      imagePullPolicy: IfNotPresent
+      command: ["sleep", "86400"]
+      resources:
+        requests: {cpu: 10m, memory: 32Mi}

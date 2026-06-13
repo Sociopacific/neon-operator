@@ -1,0 +1,6 @@
+label,qps_target,n_pods,wall_s,achieved_rate_pps,podscheduled_p99_ms,podscheduled_avg_ms,ready_p99_ms,failedsched,throttle_client
+q10,10,600,95,6.3,1040,569,6000,0,0
+q20,20,1000,100,10.0,1314,698,23000,0,0
+q30,30,1000,104,9.6,1529,853,48000,0,0
+q40,40,1000,102,9.8,1811,1091,46000,0,0
+q50,50,1000,109,9.2,2413,1377,56000,0,0

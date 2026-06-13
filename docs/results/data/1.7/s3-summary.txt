@@ -1,0 +1,10 @@
+[s3:baseline 05:04:41] apibudget под фоном=none
+patch_api: n=300 p50=260.7ms p90=325.9ms p99=577.8ms max=922.6ms
+watch_after_patch: n=300 p50=261.5ms p90=325.9ms p99=577.8ms max=922.6ms
+netpol_create: n=60 p50=241.2ms p90=346.4ms p99=868.5ms max=1022.9ms
+---
+[s3:under-churn 05:07:03] apibudget под фоном=heavy
+patch_api: n=300 p50=269.3ms p90=535.8ms p99=949.8ms max=1870.4ms
+watch_after_patch: n=300 p50=268.6ms p90=569.4ms p99=982.2ms max=2037.4ms
+netpol_create: n=60 p50=267.9ms p90=590.0ms p99=1890.4ms max=4587.9ms
+---

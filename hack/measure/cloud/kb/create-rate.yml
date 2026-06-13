@@ -1,0 +1,24 @@
+# 1.7/S2 — свип темпа создания подов на фиксированном QPS. jobIterations N подаётся за N/QPS секунд
+# на устойчивом темпе QPS; podLatency меряет PodScheduled/Ready по всем N. waitWhenFinished:true —
+# kube-burner ждёт готовности и снимает латентности; podWait:false — не блокирует между созданиями
+# (иначе темп схлопнется до 1-за-раз). Деградация envelope: рост PodScheduled p99 + 429/throttle.
+global:
+  measurements:
+    - name: podLatency
+metricsEndpoints: []
+jobs:
+  - name: churn-rate
+    jobType: create
+    jobIterations: {{ .N }}
+    qps: {{ .QPS }}
+    burst: {{ .QPS }}
+    namespace: churn
+    namespacedIterations: false
+    waitWhenFinished: true
+    podWait: false
+    cleanup: true
+    objects:
+      - objectTemplate: templates/churn-pod.yml
+        replicas: 1
+        inputVars:
+          image: {{ .DUMMY_IMAGE }}

@@ -20,6 +20,13 @@ read -r LIMIT USAGE < <(gcloud compute regions describe $REGION \
 AVAIL=$(echo "$LIMIT $USAGE" | awk '{print int($1-$2)}')
 [ "$NEED_VCPU" -le "$AVAIL" ] || { echo "квота E2_CPUS: надо $NEED_VCPU, доступно $AVAIL — стоп"; exit 1; }
 
+# ассерт диск-квоты (pd-standard → DISKS_TOTAL_GB). Урок инцидента: pd-balanced бил в SSD_TOTAL_GB=500
+NEED_DISK=$(( PER_ZONE * 3 * ${DISK_GB_PER_NODE:-32} ))
+read -r DLIM DUSE < <(gcloud compute regions describe $REGION \
+  --format="value(quotas.filter(metric:DISKS_TOTAL_GB).extract(limit,usage).flatten())" | tr ';' ' ')
+DAVAIL=$(echo "$DLIM $DUSE" | awk '{print int($1-$2)}')
+[ "$NEED_DISK" -le "$DAVAIL" ] || { echo "квота DISKS_TOTAL_GB: надо $NEED_DISK, доступно $DAVAIL — стоп"; exit 1; }
+
 # мой публичный IP — в master authorized networks (запасной путь к CP помимо DNS-endpoint)
 MYIP=$(curl -s --max-time 10 https://ifconfig.me || echo "")
 AUTHNET=""; [ -n "$MYIP" ] && AUTHNET="--enable-master-authorized-networks --master-authorized-networks ${MYIP}/32"
@@ -52,6 +59,7 @@ mkdir -p out
 DEADLINE=$(( $(date +%s) + LIFETIME ))
 echo "$DEADLINE" > "out/$CLUSTER.deadline"
 setsid bash -c "
+  exec 9>&-   # сбросить унаследованный flock-fd, иначе таймер держит lock всю свою жизнь
   sleep $LIFETIME
   if gcloud container clusters describe '$CLUSTER' --zone $ZONE --project $PROJECT >/dev/null 2>&1; then
     gcloud container clusters delete '$CLUSTER' --zone $ZONE --project $PROJECT --quiet \
