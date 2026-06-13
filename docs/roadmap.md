@@ -63,7 +63,7 @@
 - P2.5 Реконсилеры storage plane — разбит на 4 подзадачи (разные подсистемы / blast radius; см. `docs/plans/2.5.md`):
   - [x] P2.5a SafekeeperSet-реконсилер + §3.6 sizing-формула SK-диска (`disk ≥ peak_write_rate × s3OutageSurvivalSeconds × safety_factor`, дефолты P1.2): SafekeeperSet→N member-STS с per-member ID, вычисленным PVC, resize-skip (immutable VCT → ResizeNotApplied, не hot-loop), prune orphan на scale-down
   - [x] P2.5b PageserverSet-реконсилер (→N member-STS + ConfigMap/Service на члена; зеркало P2.5a без §3.6-формулы; member-ID fnv32a для DNS-лимита; resize-skip по размеру И StorageClass через общий хелпер; prune orphan STS/ConfigMap/Service/PVC)
-  - [ ] P2.5c Генерация NetworkPolicy (§3.1-allowlist storage plane)
+  - [x] P2.5c Генерация NetworkPolicy (§3.1/§6-allowlist storage plane): ingress-only политики broker/pageserver/safekeeper (владелец Cluster), peer'ы/порты по выверенной по пину матрице; opt-out `spec.networkPolicy.disabled` + non-gating warning-condition + teardown; storcon-ingress/egress/compute-tenant(P3.5) отложены
   - [ ] P2.5d storage-controller requirements-валидация (probe placement-БД + condition)
 - [ ] P2.6 kind-матрица CI: поддерживаемые версии K8s × пин (§10) — с этой фазы и навсегда
 - [ ] P2.7 e2e: ресурсы создаются в любом порядке (level-triggered, Waiting-conditions); ручной tenant/timeline через storcon; psql SELECT 1
