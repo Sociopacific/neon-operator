@@ -49,3 +49,21 @@ func (s *Safekeeper) AssignStatusFrom(o client.Object) {
 		s.Status = other.Status
 	}
 }
+
+func (s *SafekeeperSet) StatusValue() any                      { return s.Status }
+func (s *SafekeeperSet) StatusConditions() *[]metav1.Condition { return &s.Status.Conditions }
+func (s *SafekeeperSet) SetObservedGeneration(g int64)         { s.Status.ObservedGeneration = g }
+func (s *SafekeeperSet) AssignStatusFrom(o client.Object) {
+	if other, ok := o.(*SafekeeperSet); ok {
+		s.Status = other.Status
+	}
+}
+
+func (p *PageserverSet) StatusValue() any                      { return p.Status }
+func (p *PageserverSet) StatusConditions() *[]metav1.Condition { return &p.Status.Conditions }
+func (p *PageserverSet) SetObservedGeneration(g int64)         { p.Status.ObservedGeneration = g }
+func (p *PageserverSet) AssignStatusFrom(o client.Object) {
+	if other, ok := o.(*PageserverSet); ok {
+		p.Status = other.Status
+	}
+}

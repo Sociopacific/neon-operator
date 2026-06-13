@@ -69,8 +69,11 @@ type SafekeeperSetSpec struct {
 
 	// PeakWriteRateBytesPerSecond is the expected peak WAL write rate per safekeeper — the third
 	// §3.6 sizing input. When unset the operator falls back to a measured/configured rate (P2.5).
+	// Maximum bounds it so rate × survival × safetyFactor cannot overflow int64 in the sizing formula
+	// (1 TB/s is far above any real WAL rate).
 	// +optional
 	// +kubebuilder:validation:Minimum:=0
+	// +kubebuilder:validation:Maximum:=1099511627776
 	PeakWriteRateBytesPerSecond *int64 `json:"peakWriteRateBytesPerSecond,omitempty"`
 
 	// TopologySpread is the spread domain for member placement (e.g. zone).

@@ -41,6 +41,7 @@ rules:
   - pageservers
   - projects
   - safekeepers
+  - safekeepersets
   verbs:
   - create
   - delete
@@ -57,6 +58,7 @@ rules:
   - pageservers/finalizers
   - projects/finalizers
   - safekeepers/finalizers
+  - safekeepersets/finalizers
   verbs:
   - update
 - apiGroups:
@@ -67,6 +69,7 @@ rules:
   - pageservers/status
   - projects/status
   - safekeepers/status
+  - safekeepersets/status
   verbs:
   - get
   - patch

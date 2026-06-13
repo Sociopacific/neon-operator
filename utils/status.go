@@ -69,6 +69,7 @@ const (
 	ReasonConformant                   = "Conformant"
 	ReasonNonConformant                = "NonConformant"
 	ReasonProbeFailed                  = "ProbeFailed"
+	ReasonResizeNotApplied             = "ResizeNotApplied"
 )
 
 // StatusObject is implemented by every CRD with a Status subresource so PatchStatus
