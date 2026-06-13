@@ -52,7 +52,8 @@
 Декларативная инфраструктура: из CRD поднимается всё, что в фазе 0 поднималось скриптами. (RFC: M0, §3.3, §3.5, §3.6, G.2, G.8)
 
 - [x] P2.1 Схема CP-БД **целиком** (G.2): `role_secrets` (branch-scoped), `gate_shard_lease/fence/state/members`, fenced job-очередь, outbox/operations (партиции), ядро каталога, principals, version-колонки; миграции expand/contract
-- [ ] P2.2 PgBouncer перед CP-БД (G.8, нормативное): transaction mode, session-обход для будущих gate-коннектов; conformance-probe CP-БД (непрерывный, §4.4) + колокация-warning
+- [x] P2.2 PgBouncer перед CP-БД (G.8, нормативное): transaction mode, session-обход для будущих gate-коннектов (декларативно: spec-генератор + wiring + golden; conformance-probe и колокация-warning вынесены в P2.2b)
+- [ ] P2.2b Валидация CP-БД-контура: непрерывный conformance-probe (§4.4 — синхр.реплика/p99-латентности по классам/готовность failover, condition+алерт) + колокация-warning (§3.1 — host:port CP-БД vs placement-БД); авто-rollout pooler при ротации CP-БД-секрета
 - [ ] P2.3 Инфра-CRD v1alpha1: NeonCluster, PageserverSet, SafekeeperSet, RouterFleet, PoolerFleet, ComputePool, BackupPolicy + CEL-валидации (статические)
 - [ ] P2.4 PKI sync-wave: внутренняя CA (идентичность compute, §6) + wildcard-cert/DNS фронта (§3.8)
 - [ ] P2.5 Реконсилеры storage plane: storage controller (+placement-БД, requirements-валидация), broker, PageserverSet/SafekeeperSet (STS, sizing-формула SK-дисков с дефолтами из P1.2), генерация NetworkPolicy (§3.1-allowlist)
