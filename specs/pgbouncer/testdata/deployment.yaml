@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  creationTimestamp: null
+  labels:
+    app.kubernetes.io/name: test-cluster-pgbouncer
+  name: test-cluster-pgbouncer
+  namespace: neon
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: test-cluster-pgbouncer
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        app.kubernetes.io/name: test-cluster-pgbouncer
+    spec:
+      containers:
+      - command:
+        - sh
+        - -c
+        - |
+          set -e
+          mkdir -p /tmp/pgbouncer
+          cp /etc/pgbouncer-tmpl/pgbouncer.ini.tmpl /tmp/pgbouncer/pgbouncer.ini
+          {
+            echo ""
+            echo "[databases]"
+            echo "cpdb = host=$CPDB_HOST port=$CPDB_PORT dbname=$CPDB_DBNAME"
+          } >> /tmp/pgbouncer/pgbouncer.ini
+          esc_user=$(printf '%s' "$CPDB_USER" | sed 's/"/""/g')
+          esc_pass=$(printf '%s' "$CPDB_PASSWORD" | sed 's/"/""/g')
+          printf '"%s" "%s"\n' "$esc_user" "$esc_pass" > /tmp/pgbouncer/userlist.txt
+          exec pgbouncer /tmp/pgbouncer/pgbouncer.ini
+        env:
+        - name: CPDB_HOST
+          valueFrom:
+            secretKeyRef:
+              key: host
+              name: test-cluster-cpdb
+        - name: CPDB_PORT
+          valueFrom:
+            secretKeyRef:
+              key: port
+              name: test-cluster-cpdb
+        - name: CPDB_DBNAME
+          valueFrom:
+            secretKeyRef:
+              key: dbname
+              name: test-cluster-cpdb
+        - name: CPDB_USER
+          valueFrom:
+            secretKeyRef:
+              key: user
+              name: test-cluster-cpdb
+        - name: CPDB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: test-cluster-cpdb
+        image: neondatabase/compute-node-v17
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          tcpSocket:
+            port: 6432
+        name: pgbouncer
+        ports:
+        - containerPort: 6432
+          name: pgbouncer
+        readinessProbe:
+          initialDelaySeconds: 2
+          periodSeconds: 5
+          tcpSocket:
+            port: 6432
+        resources: {}
+        volumeMounts:
+        - mountPath: /etc/pgbouncer-tmpl
+          name: config
+          readOnly: true
+        - mountPath: /tmp/pgbouncer
+          name: render
+      volumes:
+      - configMap:
+          name: test-cluster-pgbouncer-config
+        name: config
+      - emptyDir: {}
+        name: render
+status: {}

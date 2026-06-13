@@ -24,6 +24,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -32,6 +33,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	neonv1alpha1 "oltp.molnett.org/neon-operator/api/v1alpha1"
+	"oltp.molnett.org/neon-operator/specs/pgbouncer"
 	"oltp.molnett.org/neon-operator/specs/storagebroker"
 	"oltp.molnett.org/neon-operator/specs/storagecontroller"
 	"oltp.molnett.org/neon-operator/utils"
@@ -110,23 +112,36 @@ func (r *ClusterReconciler) updateStatus(ctx context.Context, cluster *neonv1alp
 	scAvailable, scReason, scMessage := r.deploymentState(ctx, cluster, storagecontroller.Name(cluster.Name), "Storage controller")
 	sbAvailable, sbReason, sbMessage := r.deploymentState(ctx, cluster, storagebroker.Name(cluster.Name), "Storage broker")
 
+	// PgBouncer is only relevant once a control-plane DB is declared; otherwise it is not part of
+	// the readiness aggregate (no condition set).
+	pgbConfigured := cluster.Spec.ControlPlaneDatabaseSecret != nil
+	pgbAvailable, pgbReason, pgbMessage := metav1.ConditionTrue, "", ""
+	if pgbConfigured {
+		pgbAvailable, pgbReason, pgbMessage = r.deploymentState(ctx, cluster, pgbouncer.Name(cluster.Name), "PgBouncer")
+	}
+
 	return utils.PatchStatus(ctx, r.Client, cluster, func(c *neonv1alpha1.Cluster) {
 		c.Status.ObservedGeneration = c.Generation
 		conds := &c.Status.Conditions
 
+		utils.SetCondition(c, conds, utils.ConditionStorageControllerAvailable, scAvailable, scReason, scMessage)
+		utils.SetCondition(c, conds, utils.ConditionStorageBrokerAvailable, sbAvailable, sbReason, sbMessage)
+		if pgbConfigured {
+			utils.SetCondition(c, conds, utils.ConditionPgBouncerAvailable, pgbAvailable, pgbReason, pgbMessage)
+		} else {
+			// CP-DB undeclared: drop any stale condition from a prior configured state so the
+			// aggregate Available does not keep reporting a pooler that no longer exists.
+			meta.RemoveStatusCondition(conds, utils.ConditionPgBouncerAvailable)
+		}
+
 		if reconcileErr != nil {
 			utils.SetCondition(c, conds, utils.ConditionAvailable, metav1.ConditionFalse, utils.ReasonResourceCreateFailed, reconcileErr.Error())
 			utils.SetCondition(c, conds, utils.ConditionProgressing, metav1.ConditionTrue, utils.ReasonReconciling, "Retrying after resource creation failure")
-			utils.SetCondition(c, conds, utils.ConditionStorageControllerAvailable, scAvailable, scReason, scMessage)
-			utils.SetCondition(c, conds, utils.ConditionStorageBrokerAvailable, sbAvailable, sbReason, sbMessage)
 			return
 		}
 
-		utils.SetCondition(c, conds, utils.ConditionStorageControllerAvailable, scAvailable, scReason, scMessage)
-		utils.SetCondition(c, conds, utils.ConditionStorageBrokerAvailable, sbAvailable, sbReason, sbMessage)
-
 		switch {
-		case scAvailable == metav1.ConditionTrue && sbAvailable == metav1.ConditionTrue:
+		case scAvailable == metav1.ConditionTrue && sbAvailable == metav1.ConditionTrue && pgbAvailable == metav1.ConditionTrue:
 			utils.SetCondition(c, conds, utils.ConditionAvailable, metav1.ConditionTrue, utils.ReasonAsExpected, "Cluster components are Available")
 			utils.SetCondition(c, conds, utils.ConditionProgressing, metav1.ConditionFalse, utils.ReasonAsExpected, "Cluster is at desired state")
 		default:
@@ -171,6 +186,7 @@ func (r *ClusterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&neonv1alpha1.Cluster{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
+		Owns(&corev1.ConfigMap{}).
 		Named("cluster").
 		Complete(r)
 }

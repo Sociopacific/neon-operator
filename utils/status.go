@@ -36,6 +36,7 @@ const (
 	ConditionProgressing                = "Progressing"
 	ConditionStorageControllerAvailable = "StorageControllerAvailable"
 	ConditionStorageBrokerAvailable     = "StorageBrokerAvailable"
+	ConditionPgBouncerAvailable         = "PgBouncerAvailable"
 	ConditionTenantIDAssigned           = "TenantIDAssigned"
 	ConditionAttached                   = "Attached"
 	ConditionTimelineIDAssigned         = "TimelineIDAssigned"

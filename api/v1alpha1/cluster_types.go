@@ -50,6 +50,15 @@ type ClusterSpec struct {
 	// Reference to a Secret containing credentials for accessing a storage bucket.
 	// Must have a field named "uri"
 	StorageControllerDatabaseSecret *corev1.SecretKeySelector `json:"storageControllerDatabaseSecret"`
+
+	// Reference to a Secret describing the BYO control-plane database (separate from the storage
+	// controller's placement DB, §4.4). When set, the operator runs a PgBouncer (transaction mode)
+	// in front of it for transaction-mode consumers; gate replicas connect to the DB directly,
+	// bypassing the pooler (§4.4). The Secret must contain keys: host, port, dbname, user, password,
+	// and must reside in the Cluster's namespace (the namespace field is ignored — the secret is
+	// consumed namespace-locally, matching BucketCredentialsSecret).
+	// +optional
+	ControlPlaneDatabaseSecret *corev1.SecretReference `json:"controlPlaneDatabaseSecret,omitempty"`
 }
 
 // ClusterStatus defines the observed state of Cluster.

@@ -1,0 +1,25 @@
+apiVersion: v1
+data:
+  pgbouncer.ini.tmpl: |
+    [pgbouncer]
+    listen_addr = 0.0.0.0
+    listen_port = 6432
+    auth_type = scram-sha-256
+    auth_file = /tmp/pgbouncer/userlist.txt
+    pool_mode = transaction
+    max_prepared_statements = 200
+    default_pool_size = 20
+    min_pool_size = 0
+    reserve_pool_size = 5
+    max_client_conn = 1000
+    admin_users = postgres
+    ignore_startup_parameters = extra_float_digits,options
+    log_connections = 0
+    log_disconnections = 0
+kind: ConfigMap
+metadata:
+  creationTimestamp: null
+  labels:
+    app.kubernetes.io/name: test-cluster-pgbouncer
+  name: test-cluster-pgbouncer-config
+  namespace: neon

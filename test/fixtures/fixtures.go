@@ -37,6 +37,10 @@ func NewCluster(name, namespace string) *neonv1alpha1.Cluster {
 				LocalObjectReference: corev1.LocalObjectReference{Name: name + "-storcon-db"},
 				Key:                  "uri",
 			},
+			ControlPlaneDatabaseSecret: &corev1.SecretReference{
+				Name:      name + "-cpdb",
+				Namespace: namespace,
+			},
 		},
 	}
 }

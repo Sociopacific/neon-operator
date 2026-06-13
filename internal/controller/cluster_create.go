@@ -18,6 +18,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	neonv1alpha1 "oltp.molnett.org/neon-operator/api/v1alpha1"
+	"oltp.molnett.org/neon-operator/specs/pgbouncer"
 	"oltp.molnett.org/neon-operator/specs/storagebroker"
 	"oltp.molnett.org/neon-operator/specs/storagecontroller"
 	"oltp.molnett.org/neon-operator/utils"
@@ -37,7 +38,12 @@ func (r *ClusterReconciler) createClusterResources(ctx context.Context, cluster 
 	}
 
 	log.Info("Reconciling storage broker")
-	return r.reconcileStorageBroker(ctx, cluster)
+	if err := r.reconcileStorageBroker(ctx, cluster); err != nil {
+		return err
+	}
+
+	log.Info("Reconciling PgBouncer")
+	return r.reconcilePgBouncer(ctx, cluster)
 }
 
 func (r *ClusterReconciler) reconcileJWTKeys(ctx context.Context, cluster *neonv1alpha1.Cluster) error {
@@ -98,6 +104,59 @@ func (r *ClusterReconciler) reconcileStorageController(ctx context.Context, clus
 	return utils.ReconcileSSA(ctx, r.Client, r.Scheme, cluster, svc, func(cur *corev1.Service) bool {
 		return !equality.Semantic.DeepDerivative(svc.Spec, cur.Spec)
 	})
+}
+
+// reconcilePgBouncer brings up the transaction-mode pooler in front of the BYO control-plane DB
+// (G.8, §4.4). No-op when the cluster declares no control-plane DB (level-triggered: the pooler
+// is only meaningful once a CP-DB exists). gate connects to the DB directly, bypassing this pooler.
+func (r *ClusterReconciler) reconcilePgBouncer(ctx context.Context, cluster *neonv1alpha1.Cluster) error {
+	if cluster.Spec.ControlPlaneDatabaseSecret == nil {
+		// Level-triggered: if a CP-DB was previously declared and then removed, tear the pooler
+		// down (it is owner-referenced to the still-alive Cluster, so owner-GC won't collect it).
+		// Leaving it running would hold a server connection against the §4.4 connection budget.
+		return r.deletePgBouncer(ctx, cluster)
+	}
+
+	image, err := resolveComputeImage(cluster.Spec.ComputeImage, cluster.Spec.DefaultPGVersion)
+	if err != nil {
+		return err
+	}
+
+	cm := pgbouncer.ConfigMap(cluster)
+	if err := utils.ReconcileSSA(ctx, r.Client, r.Scheme, cluster, cm, func(cur *corev1.ConfigMap) bool {
+		return !equality.Semantic.DeepDerivative(cm.Data, cur.Data)
+	}); err != nil {
+		return err
+	}
+
+	dep := pgbouncer.Deployment(cluster, image)
+	if err := utils.ReconcileSSA(ctx, r.Client, r.Scheme, cluster, dep, func(cur *appsv1.Deployment) bool {
+		return !equality.Semantic.DeepDerivative(dep.Spec, cur.Spec)
+	}); err != nil {
+		return err
+	}
+
+	svc := pgbouncer.Service(cluster)
+	return utils.ReconcileSSA(ctx, r.Client, r.Scheme, cluster, svc, func(cur *corev1.Service) bool {
+		return !equality.Semantic.DeepDerivative(svc.Spec, cur.Spec)
+	})
+}
+
+// deletePgBouncer best-effort removes the pooler's Deployment/Service/ConfigMap when the cluster
+// no longer declares a control-plane DB. NotFound is ignored (nothing to tear down).
+func (r *ClusterReconciler) deletePgBouncer(ctx context.Context, cluster *neonv1alpha1.Cluster) error {
+	name := pgbouncer.Name(cluster.Name)
+	objs := []client.Object{
+		&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: cluster.Namespace}},
+		&corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: cluster.Namespace}},
+		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: pgbouncer.ConfigMapName(cluster.Name), Namespace: cluster.Namespace}},
+	}
+	for _, o := range objs {
+		if err := r.Delete(ctx, o); err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *ClusterReconciler) reconcileStorageBroker(ctx context.Context, cluster *neonv1alpha1.Cluster) error {

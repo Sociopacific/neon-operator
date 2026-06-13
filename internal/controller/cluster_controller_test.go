@@ -24,6 +24,8 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/types"
 
 	neonv1alpha1 "oltp.molnett.org/neon-operator/api/v1alpha1"
@@ -70,5 +72,80 @@ var _ = Describe("Cluster Controller", func() {
 				Namespace: namespace,
 			}, broker)).To(Succeed())
 		}, 10*time.Second, 200*time.Millisecond).Should(Succeed())
+	})
+
+	It("brings up PgBouncer when a control-plane DB is declared", func() {
+		// the fixture cluster carries ControlPlaneDatabaseSecret, so the pooler is reconciled.
+		Eventually(func(g Gomega) {
+			dep := &appsv1.Deployment{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{
+				Name:      clusterName + "-pgbouncer",
+				Namespace: namespace,
+			}, dep)).To(Succeed())
+
+			svc := &corev1.Service{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{
+				Name:      clusterName + "-pgbouncer",
+				Namespace: namespace,
+			}, svc)).To(Succeed())
+
+			cm := &corev1.ConfigMap{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{
+				Name:      clusterName + "-pgbouncer-config",
+				Namespace: namespace,
+			}, cm)).To(Succeed())
+			g.Expect(cm.Data["pgbouncer.ini.tmpl"]).To(ContainSubstring("pool_mode = transaction"))
+		}, 10*time.Second, 200*time.Millisecond).Should(Succeed())
+	})
+
+	It("tears down PgBouncer when the control-plane DB is removed", func() {
+		depKey := types.NamespacedName{Name: clusterName + "-pgbouncer", Namespace: namespace}
+
+		// pooler is up (fixture declares a CP-DB)
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, depKey, &appsv1.Deployment{})).To(Succeed())
+		}, 10*time.Second, 200*time.Millisecond).Should(Succeed())
+
+		// remove the CP-DB declaration
+		cluster := &neonv1alpha1.Cluster{}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: clusterName, Namespace: namespace}, cluster)).To(Succeed())
+		cluster.Spec.ControlPlaneDatabaseSecret = nil
+		Expect(k8sClient.Update(ctx, cluster)).To(Succeed())
+
+		// pooler Deployment is removed and the stale condition is dropped
+		Eventually(func(g Gomega) {
+			err := k8sClient.Get(ctx, depKey, &appsv1.Deployment{})
+			g.Expect(apierrors.IsNotFound(err)).To(BeTrue())
+
+			c := &neonv1alpha1.Cluster{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: clusterName, Namespace: namespace}, c)).To(Succeed())
+			g.Expect(meta.FindStatusCondition(c.Status.Conditions, "PgBouncerAvailable")).To(BeNil())
+		}, 10*time.Second, 200*time.Millisecond).Should(Succeed())
+	})
+
+	It("does not bring up PgBouncer when no control-plane DB is declared", func() {
+		const bare = "cluster-nopgb"
+		Expect(k8sClient.Create(ctx, fixtures.NewBucketCredsSecret(bare, namespace))).To(Succeed())
+		Expect(k8sClient.Create(ctx, fixtures.NewStorcondDBSecret(bare, namespace))).To(Succeed())
+		c := fixtures.NewCluster(bare, namespace)
+		c.Spec.ControlPlaneDatabaseSecret = nil
+		Expect(k8sClient.Create(ctx, c)).To(Succeed())
+
+		// Wait until reconcile has demonstrably run (storage controller exists)...
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{
+				Name:      bare + "-storage-controller",
+				Namespace: namespace,
+			}, &appsv1.Deployment{})).To(Succeed())
+		}, 10*time.Second, 200*time.Millisecond).Should(Succeed())
+
+		// ...then the PgBouncer Deployment must stay absent.
+		Consistently(func(g Gomega) {
+			err := k8sClient.Get(ctx, types.NamespacedName{
+				Name:      bare + "-pgbouncer",
+				Namespace: namespace,
+			}, &appsv1.Deployment{})
+			g.Expect(apierrors.IsNotFound(err)).To(BeTrue())
+		}, 2*time.Second, 200*time.Millisecond).Should(Succeed())
 	})
 })
