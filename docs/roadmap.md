@@ -57,7 +57,7 @@
 - [x] P2.3 Инфра-CRD v1alpha1 — **NeonCluster** (корневой CRD + статический CEL: profile-enum, shards-immutable, replicas≥3, lease>heartbeat, non-empty BYO-refs); остальные 6 типов → P2.3b/c/d. Реконсилеры — P2.5
 - [x] P2.3b Инфра-CRD: PageserverSet + SafekeeperSet (storage-пулы; SafekeeperSet — sizing-поля WAL-retention §3.6: s3OutageSurvivalSeconds/safetyFactorPercent/peakWriteRate) + CEL
 - [x] P2.3c Инфра-CRD: RouterFleet + PoolerFleet (rate-limiter/lock-параметры, размеры/TTL кэшей, cplane request-timeout T; tier shared|dedicated, provider PgBouncer|PgDog|Supavisor, три §5 per-tenant отсечки) + CEL
-- [ ] P2.3d Инфра-CRD: ComputePool (тёплый пул, warmTarget auto|static, headroom) + BackupPolicy (расписания scrubber/бэкапов CP-БД) + CEL
+- [x] P2.3d Инфра-CRD: ComputePool (тёплый пул, warmTarget auto|static, safetyCoefficient §3.7-аддитивный, headroom) + BackupPolicy (scrubber + retention + restore-карантин §8.11) + CEL
 - [ ] P2.4 PKI sync-wave: внутренняя CA (идентичность compute, §6) + wildcard-cert/DNS фронта (§3.8)
 - [ ] P2.5 Реконсилеры storage plane: storage controller (+placement-БД, requirements-валидация), broker, PageserverSet/SafekeeperSet (STS, sizing-формула SK-дисков с дефолтами из P1.2), генерация NetworkPolicy (§3.1-allowlist)
 - [ ] P2.6 kind-матрица CI: поддерживаемые версии K8s × пин (§10) — с этой фазы и навсегда
