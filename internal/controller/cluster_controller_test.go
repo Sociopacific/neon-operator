@@ -75,6 +75,24 @@ var _ = Describe("Cluster Controller", func() {
 		}, 10*time.Second, 200*time.Millisecond).Should(Succeed())
 	})
 
+	It("surfaces a StorageControllerDBConformant condition without gating Available", func() {
+		// the fixture cluster declares a placement DB, so the probe runs every reconcile; whether it
+		// connects (a stray local Postgres) or not, the condition must be present and must NOT gate
+		// Available (the placement DB is the customer's BYO contour — surfaced, §8.2, not blocked).
+		Eventually(func(g Gomega) {
+			c := &neonv1alpha1.Cluster{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Name: clusterName, Namespace: namespace}, c)).To(Succeed())
+			cond := meta.FindStatusCondition(c.Status.Conditions, "StorageControllerDBConformant")
+			g.Expect(cond).ToNot(BeNil())
+			avail := meta.FindStatusCondition(c.Status.Conditions, "Available")
+			if avail != nil {
+				g.Expect(avail.Reason).ToNot(Equal("Conformant"))
+				g.Expect(avail.Reason).ToNot(Equal("NonConformant"))
+				g.Expect(avail.Reason).ToNot(Equal("ProbeFailed"))
+			}
+		}, 15*time.Second, 300*time.Millisecond).Should(Succeed())
+	})
+
 	It("brings up PgBouncer when a control-plane DB is declared", func() {
 		// the fixture cluster carries ControlPlaneDatabaseSecret, so the pooler is reconciled.
 		Eventually(func(g Gomega) {

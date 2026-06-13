@@ -44,12 +44,16 @@ const (
 	// ConditionControlPlaneDBConformant reflects the continuous conformance-probe (§4.4):
 	// synchronous_commit, sync replica (when HA expected), failover readiness, p99 latency.
 	ConditionControlPlaneDBConformant = "ControlPlaneDBConformant"
-	ConditionTenantIDAssigned         = "TenantIDAssigned"
-	ConditionAttached                 = "Attached"
-	ConditionTimelineIDAssigned       = "TimelineIDAssigned"
-	ConditionTimelineCreated          = "TimelineCreated"
-	ConditionComputeReady             = "ComputeReady"
-	ConditionResourcesReady           = "ResourcesReady"
+	// ConditionStorageControllerDBConformant reflects the same durability/HA conformance-probe against
+	// the storage-controller placement DB (§8.2): it holds pageserver generation numbers that must
+	// survive a crash/restore (§8 failure mode 13). Non-gating, like the CP-DB conformance condition.
+	ConditionStorageControllerDBConformant = "StorageControllerDBConformant"
+	ConditionTenantIDAssigned              = "TenantIDAssigned"
+	ConditionAttached                      = "Attached"
+	ConditionTimelineIDAssigned            = "TimelineIDAssigned"
+	ConditionTimelineCreated               = "TimelineCreated"
+	ConditionComputeReady                  = "ComputeReady"
+	ConditionResourcesReady                = "ResourcesReady"
 	// ConditionNetworkPoliciesEnforced reflects the storage-plane NetworkPolicy allowlist (§3.1/§6):
 	// True when the operator generates the policies, False (reason OptedOut) as a WARNING when an
 	// operator has explicitly disabled them. It does NOT gate Available — it surfaces a security risk.

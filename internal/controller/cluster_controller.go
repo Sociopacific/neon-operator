@@ -37,6 +37,7 @@ import (
 
 	neonv1alpha1 "oltp.molnett.org/neon-operator/api/v1alpha1"
 	"oltp.molnett.org/neon-operator/internal/controlplane/cpdbprobe"
+	"oltp.molnett.org/neon-operator/internal/controlplane/scdbprobe"
 	"oltp.molnett.org/neon-operator/specs/pgbouncer"
 	"oltp.molnett.org/neon-operator/specs/storagebroker"
 	"oltp.molnett.org/neon-operator/specs/storagecontroller"
@@ -82,6 +83,7 @@ func (r *ClusterReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	if cluster == nil {
 		// Deleted: drop its probe gauge series so they don't leak / read stale-healthy.
 		cpdbprobe.Delete(req.Name, req.Namespace)
+		scdbprobe.Delete(req.Name, req.Namespace)
 		return ctrl.Result{}, nil
 	}
 	if !cluster.DeletionTimestamp.IsZero() {
@@ -120,11 +122,20 @@ func (r *ClusterReconciler) reconcile(ctx context.Context, cluster *neonv1alpha1
 	if createErr != nil {
 		return ctrl.Result{}, fmt.Errorf("not able to create cluster resources: %w", createErr)
 	}
-	// Requeue to keep the continuous conformance-probe running without spec changes (§4.4).
-	if cluster.Spec.ControlPlaneDatabaseSecret != nil {
+	// Requeue to keep the continuous conformance-probes running without spec changes: BOTH the CP-DB
+	// (§4.4) and the storage-controller placement DB (§8.2). The placement DB is the required field, so
+	// the canonical cluster (which may declare no CP-DB) must still requeue, or its placement probe
+	// would run exactly once and then never re-evaluate.
+	if probesActive(cluster) {
 		return ctrl.Result{RequeueAfter: probeInterval}, nil
 	}
 	return ctrl.Result{}, nil
+}
+
+// probesActive reports whether any continuous DB conformance-probe should keep requeuing for this
+// cluster — true when either BYO database is declared.
+func probesActive(cluster *neonv1alpha1.Cluster) bool {
+	return cluster.Spec.ControlPlaneDatabaseSecret != nil || cluster.Spec.StorageControllerDatabaseSecret != nil
 }
 
 func (r *ClusterReconciler) updateStatus(ctx context.Context, cluster *neonv1alpha1.Cluster, reconcileErr error) error {
@@ -150,6 +161,13 @@ func (r *ClusterReconciler) updateStatus(ctx context.Context, cluster *neonv1alp
 	probeStatus, probeRes := r.probeControlPlaneDB(ctx, cluster)
 	if probeStatus == probeNotConfigured {
 		cpdbprobe.Delete(cluster.Name, cluster.Namespace) // clear stale gauge series
+	}
+
+	// Same durability/HA conformance-probe against the storage-controller placement DB (§8.2): it holds
+	// pageserver generation numbers that must survive a crash/restore (§8 mode 13). Non-gating.
+	scProbeStatus, scProbeRes := r.probeStorageControllerDB(ctx, cluster)
+	if scProbeStatus == probeNotConfigured {
+		scdbprobe.Delete(cluster.Name, cluster.Namespace)
 	}
 
 	return utils.PatchStatus(ctx, r.Client, cluster, func(c *neonv1alpha1.Cluster) {
@@ -185,6 +203,17 @@ func (r *ClusterReconciler) updateStatus(ctx context.Context, cluster *neonv1alp
 			utils.SetCondition(c, conds, utils.ConditionControlPlaneDBConformant, metav1.ConditionTrue, probeRes.Reason, probeRes.Message)
 		default:
 			utils.SetCondition(c, conds, utils.ConditionControlPlaneDBConformant, metav1.ConditionFalse, probeRes.Reason, probeRes.Message)
+		}
+
+		switch {
+		case scProbeStatus == probeNotConfigured:
+			meta.RemoveStatusCondition(conds, utils.ConditionStorageControllerDBConformant)
+		case scProbeStatus == probeSecretUnavailable:
+			utils.SetCondition(c, conds, utils.ConditionStorageControllerDBConformant, metav1.ConditionUnknown, utils.ReasonProbeFailed, "storage-controller placement DB secret not readable yet")
+		case scProbeRes.Conformant:
+			utils.SetCondition(c, conds, utils.ConditionStorageControllerDBConformant, metav1.ConditionTrue, scProbeRes.Reason, scProbeRes.Message)
+		default:
+			utils.SetCondition(c, conds, utils.ConditionStorageControllerDBConformant, metav1.ConditionFalse, scProbeRes.Reason, scProbeRes.Message)
 		}
 
 		switch {

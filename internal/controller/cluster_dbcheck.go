@@ -13,6 +13,7 @@ import (
 
 	neonv1alpha1 "oltp.molnett.org/neon-operator/api/v1alpha1"
 	"oltp.molnett.org/neon-operator/internal/controlplane/cpdbprobe"
+	"oltp.molnett.org/neon-operator/internal/controlplane/scdbprobe"
 	"oltp.molnett.org/neon-operator/specs/pgbouncer"
 )
 
@@ -162,5 +163,40 @@ func (r *ClusterReconciler) probeControlPlaneDB(ctx context.Context, cluster *ne
 	defer cancel()
 	res := cpdbprobe.Probe(pctx, dsn)
 	cpdbprobe.Export(cluster.Name, cluster.Namespace, res)
+	return probeDone, res
+}
+
+// probeStorageControllerDB runs one conformance-probe pass against the BYO storage-controller placement
+// DB (§8.2): the same durability/HA check as the CP-DB, because the placement DB holds pageserver
+// generation numbers that must survive a crash/restore (§8 failure mode 13). Bounded by probeTimeout; a
+// connection failure is a (non-conformant) Result, not skipped. State distinguishes "undeclared" (drop
+// the condition + clear metrics) from "secret temporarily unreadable" (hold Unknown).
+func (r *ClusterReconciler) probeStorageControllerDB(ctx context.Context, cluster *neonv1alpha1.Cluster) (probeState, cpdbprobe.Result) {
+	scSel := cluster.Spec.StorageControllerDatabaseSecret
+	if scSel == nil {
+		return probeNotConfigured, cpdbprobe.Result{}
+	}
+	data, err := r.readSecretData(ctx, scSel.Name, cluster.Namespace)
+	if err != nil {
+		return probeSecretUnavailable, cpdbprobe.Result{}
+	}
+	uri := strings.TrimSpace(string(data[scSel.Key]))
+	if uri == "" {
+		// Secret present but the declared key holds no DSN. This is a config error, not a transient
+		// unreadability (an empty DATABASE_URL also crash-loops storcon itself) — report it as a hard
+		// non-conformant result (condition False) instead of soothing Unknown, and clear the gauge.
+		res := cpdbprobe.Result{
+			Conformant: false,
+			Reason:     "ProbeFailed",
+			Message:    fmt.Sprintf("storage-controller placement DB secret key %q is empty", scSel.Key),
+		}
+		scdbprobe.Export(cluster.Name, cluster.Namespace, res)
+		return probeDone, res
+	}
+
+	pctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	res := scdbprobe.Probe(pctx, uri)
+	scdbprobe.Export(cluster.Name, cluster.Namespace, res)
 	return probeDone, res
 }
