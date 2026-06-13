@@ -2,6 +2,12 @@
 
 This file provides guidance when working with code in this repository.
 
+## Communication language
+
+**Always reply to the user in Russian.** All conversational prose, explanations, and summaries go in Russian.
+Documentation (`docs/plans/*`, `docs/results/*`, RFC, roadmap) is also written in Russian. **Code, code
+comments, commit messages, and identifiers stay in English** — only human-facing prose is Russian.
+
 ## Project Overview
 
 This is a Kubernetes operator for managing Neon database clusters, written in Go. The operator uses the controller-runtime library and follows the Kubernetes controller pattern with custom resource definitions (CRDs).
