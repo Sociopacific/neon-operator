@@ -60,11 +60,11 @@
 - [x] P2.3d Инфра-CRD: ComputePool (тёплый пул, warmTarget auto|static, safetyCoefficient §3.7-аддитивный, headroom) + BackupPolicy (scrubber + retention + restore-карантин §8.11) + CEL
 - [x] P2.4 PKI sync-wave — **внутренняя CA** (идентичность compute §6/§3.7): операторо-генерируемый self-signed ECDSA-корень в immutable TLS-секрете, pathLen=0, sync-wave до компонентов §10. Wildcard-фронт → P2.4b
 - [x] P2.4b Wildcard-cert/DNS фронта (§3.8): `RouterFleet.tls` domain+issuerRef (cert-manager) ИЛИ BYO certSecretRef, all-or-nothing CEL; spec-генератор cert-manager Certificate `*.<domain>` (покрывает `-pooler`); эмиссия/hot-reload — P4.1 (домен на RouterFleet, не NeonCluster — когезия с прокси-флотом; NeonCluster-global — пост-GA мульти-флот)
-- P2.5 Реконсилеры storage plane — разбит на 4 подзадачи (разные подсистемы / blast radius; см. `docs/plans/2.5.md`):
+- [x] P2.5 Реконсилеры storage plane — разбит на 4 подзадачи (разные подсистемы / blast radius; см. `docs/plans/2.5.md`); все a/b/c/d закрыты:
   - [x] P2.5a SafekeeperSet-реконсилер + §3.6 sizing-формула SK-диска (`disk ≥ peak_write_rate × s3OutageSurvivalSeconds × safety_factor`, дефолты P1.2): SafekeeperSet→N member-STS с per-member ID, вычисленным PVC, resize-skip (immutable VCT → ResizeNotApplied, не hot-loop), prune orphan на scale-down
   - [x] P2.5b PageserverSet-реконсилер (→N member-STS + ConfigMap/Service на члена; зеркало P2.5a без §3.6-формулы; member-ID fnv32a для DNS-лимита; resize-skip по размеру И StorageClass через общий хелпер; prune orphan STS/ConfigMap/Service/PVC)
   - [x] P2.5c Генерация NetworkPolicy (§3.1/§6-allowlist storage plane): ingress-only политики broker/pageserver/safekeeper (владелец Cluster), peer'ы/порты по выверенной по пину матрице; opt-out `spec.networkPolicy.disabled` + non-gating warning-condition + teardown; storcon-ingress/egress/compute-tenant(P3.5) отложены
-  - [ ] P2.5d storage-controller requirements-валидация (probe placement-БД + condition)
+  - [x] P2.5d storage-controller requirements-валидация: непрерывный conformance-probe placement-БД (durable + sync-replica-at-HA, §8.2/mode-13, переиспользует движок §4.4) + non-gating condition `StorageControllerDBConformant` + метрики `neon_scdb_*`; fail-closed TLS на BYO-URI; rollback-детекция/PITR/quarantine (D.16) отложены
 - [ ] P2.6 kind-матрица CI: поддерживаемые версии K8s × пин (§10) — с этой фазы и навсегда
 - [ ] P2.7 e2e: ресурсы создаются в любом порядке (level-triggered, Waiting-conditions); ручной tenant/timeline через storcon; psql SELECT 1
 - [ ] P2.8 Persisted watermark в S3 (детектор restore, §4.3) — пишется уже отсюда, читателей пока нет
