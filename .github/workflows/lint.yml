@@ -1,13 +1,24 @@
 name: Lint
 
+# Runs on the SELF-HOSTED runner (this server) — no GitHub-hosted minutes. Triggers only on push and
+# manual dispatch (NOT pull_request) so a fork PR cannot execute on the self-hosted runner. See
+# docs/ci-self-hosted.md.
 on:
   push:
-  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
-    name: Run on Ubuntu
-    runs-on: ubuntu-latest
+    name: Run on self-hosted
+    runs-on: [self-hosted, linux, x64]
+    if: github.repository == 'Sociopacific/neon-operator'
     steps:
       - name: Clone the code
         uses: actions/checkout@v4

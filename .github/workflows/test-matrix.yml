@@ -1,0 +1,61 @@
+name: K8s Matrix
+
+# Supported-K8s conformance matrix (§10: unit + envtest across K8s 1.34/1.35/1.36 × pinned Neon) —
+# "from this phase and forever". Runs the unit + envtest suite against each supported Kubernetes minor
+# so a version-specific CRD/CEL/API regression is caught in CI, not in production.
+#
+# Executes on a SELF-HOSTED runner (this server), so it spends no GitHub-hosted minutes. SECURITY: this
+# workflow triggers ONLY on push and manual dispatch — NEVER on pull_request — so a fork PR can never
+# execute code on the self-hosted runner (the documented self-hosted-on-public-repo risk). See
+# docs/ci-self-hosted.md.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Serialize per-ref: the single self-hosted runner shares one workspace + Go/envtest caches across runs,
+# so overlapping pushes must not interleave.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  envtest-matrix:
+    name: unit+envtest (K8s ${{ matrix.k8s }})
+    runs-on: [self-hosted, linux, x64]
+    # Defense in depth: only ever run in the canonical repo (self-hosted jobs must not execute for a fork).
+    if: github.repository == 'Sociopacific/neon-operator'
+    strategy:
+      fail-fast: false
+      matrix:
+        # The supported Kubernetes minors (§10). envtest binaries are resolved per version by
+        # setup-envtest; bump these when the support window moves (1.33 EOL 2026-06-28).
+        k8s: ["1.34.1", "1.35.0", "1.36.0"]
+    steps:
+      - name: Clone the code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install setup-envtest
+        run: go install sigs.k8s.io/controller-runtime/tools/setup-envtest@latest
+
+      - name: Run unit + envtest suite
+        # NOTE: deliberately NOT `make test` — that target chains `manifests generate`, which is broken
+        # because controller-gen's paths="./..." descends across the nested hack/measure/*/go.mod module
+        # boundaries (independent of the Go minor). We run the suite directly, exactly
+        # as the project does locally. KUBEBUILDER_ASSETS MUST be absolute (setup-envtest's default store
+        # returns an absolute path): a relative path breaks envtest because `go test` runs with the CWD
+        # set to each package's directory.
+        run: |
+          set -euxo pipefail
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          ASSETS="$(setup-envtest use ${{ matrix.k8s }} -p path)"
+          case "$ASSETS" in /*) : ;; *) echo "expected absolute KUBEBUILDER_ASSETS, got $ASSETS" >&2; exit 1 ;; esac
+          go vet ./...
+          KUBEBUILDER_ASSETS="$ASSETS" go test $(go list ./... | grep -v /e2e) -coverprofile cover.out
