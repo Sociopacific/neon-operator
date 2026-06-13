@@ -1,0 +1,229 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.18.0
+  name: computepools.neon.oltp.molnett.org
+spec:
+  group: neon.oltp.molnett.org
+  names:
+    kind: ComputePool
+    listKind: ComputePoolList
+    plural: computepools
+    singular: computepool
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.cluster
+      name: Cluster
+      type: string
+    - jsonPath: .spec.warmTarget.mode
+      name: Mode
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: ComputePool is the Schema for the computepools API — a warm compute
+          pool (§3.2/§3.7).
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: ComputePoolSpec is the desired state of a warm compute pool
+              (§3.2/§3.7).
+            properties:
+              cluster:
+                description: Cluster is the NeonCluster this pool belongs to.
+                minLength: 1
+                type: string
+              headroom:
+                default: {}
+                description: 'ComputeHeadroom reserves capacity for in-place resize
+                  (§3.7): balloon pods at a negative priority.'
+                properties:
+                  priorityClassName:
+                    default: neon-balloon
+                    minLength: 1
+                    type: string
+                  proportionalPercent:
+                    default: 15
+                    format: int32
+                    maximum: 100
+                    minimum: 0
+                    type: integer
+                type: object
+              maxIdleSeconds:
+                default: 1800
+                description: MaxIdleSeconds recycles unbound pooled computes after
+                  this idle time (§3.7).
+                format: int32
+                maximum: 86400
+                minimum: 1
+                type: integer
+              prepull:
+                default: daemonSet
+                description: Prepull pre-pulls compute images onto the pool's nodes
+                  (daemonSet) or not (none).
+                enum:
+                - daemonSet
+                - none
+                type: string
+              warmTarget:
+                default: {}
+                description: |-
+                  ComputeWarmTarget controls the warm pool fill (§3.7). Pools are kept per (CU class × PG major × AZ);
+                  the static/max maps are keyed by "<CU>-pg<major>" (e.g. "0.25cu-pg17"), split across AZs by the
+                  operator. mode=static uses static{} as the target; mode=auto sizes the target by the §3.7 additive
+                  formula max(static_floor>=2, ceil(λT + safetyCoefficient·√(λT))) using static{} as the floor and
+                  max{} as the ceiling.
+                properties:
+                  ewmaWindowSeconds:
+                    default: 600
+                    description: EwmaWindowSeconds is the wake-rate estimation window
+                      for mode=auto.
+                    format: int32
+                    maximum: 86400
+                    minimum: 1
+                    type: integer
+                  max:
+                    additionalProperties:
+                      format: int32
+                      type: integer
+                    description: |-
+                      Max is the per-class ceiling for mode=auto. When omitted, the auto-sizer applies its own default
+                      ceiling (reconciler, P2.5) — an omitted max does not mean unbounded in deployment.
+                    maxProperties: 1000
+                    type: object
+                  mode:
+                    default: auto
+                    enum:
+                    - auto
+                    - static
+                    type: string
+                  safetyCoefficient:
+                    default: 2
+                    description: |-
+                      SafetyCoefficient is c in the §3.7 ADDITIVE spike buffer λT + c·√(λT) (an M/M/∞-style reserve on
+                      the √(λT) std-dev term — NOT a multiplier on the target). Default 2 (§3.7); the multiplicative
+                      ×1.5 form was retracted by measurement D.13/P1.8. NB: the §3.6 SafekeeperSet safety_factor is a
+                      different, genuinely multiplicative quantity.
+                    format: int32
+                    maximum: 10
+                    minimum: 1
+                    type: integer
+                  static:
+                    additionalProperties:
+                      format: int32
+                      type: integer
+                    description: |-
+                      Static is the per-class warm count (mode=static target, or mode=auto floor). The §3.7 floor of
+                      >=2 is materialized by the auto-sizer (reconciler, P2.5), not enforced here.
+                    maxProperties: 1000
+                    type: object
+                type: object
+                x-kubernetes-validations:
+                - message: warmTarget.static counts must be non-negative
+                  rule: '!has(self.static) || self.static.all(k, self.static[k] >=
+                    0)'
+                - message: warmTarget.max counts must be non-negative
+                  rule: '!has(self.max) || self.max.all(k, self.max[k] >= 0)'
+                - message: warmTarget.max[k] must be >= warmTarget.static[k] (ceiling
+                    below floor)
+                  rule: (!has(self.static) || !has(self.max)) || self.static.all(k,
+                    !(k in self.max) || self.max[k] >= self.static[k])
+            required:
+            - cluster
+            type: object
+          status:
+            description: ComputePoolStatus is the observed state of a ComputePool.
+            properties:
+              conditions:
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              observedGeneration:
+                format: int64
+                type: integer
+            type: object
+        required:
+        - metadata
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

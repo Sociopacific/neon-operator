@@ -12,6 +12,8 @@ resources:
 - bases/neon.oltp.molnett.org_safekeepersets.yaml
 - bases/neon.oltp.molnett.org_routerfleets.yaml
 - bases/neon.oltp.molnett.org_poolerfleets.yaml
+- bases/neon.oltp.molnett.org_computepools.yaml
+- bases/neon.oltp.molnett.org_backuppolicies.yaml
 # +kubebuilder:scaffold:crdkustomizeresource
 
 patches:

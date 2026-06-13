@@ -177,7 +177,7 @@ spec:
     mode: auto                    # auto (default) | static
     static: { "0.25cu-pg17": 2, "1cu-pg17": 1, "4cu-pg17": 1 }   # ключ = CU × мажор PG; расщепляется по AZ пропорционально узлам пула (§3.7); mode: static и пол при auto
     ewmaWindowSeconds: 600        # окно оценки wake-rate для auto
-    safetyFactor: 1.5
+    safetyCoefficient: 2        # c в аддитивной форме λT + c·√(λT) (§3.7; ×1.5-мультипликатив опровергнут D.13/1.8)
     max: { "0.25cu-pg17": 50, "1cu-pg17": 20, "4cu-pg17": 8 }    # потолок auto
   prepull: daemonSet              # daemonSet (default) | none — pre-pull образов compute на узлы пула
   maxIdleSeconds: 1800
