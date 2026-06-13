@@ -59,7 +59,7 @@
 - [x] P2.3c Инфра-CRD: RouterFleet + PoolerFleet (rate-limiter/lock-параметры, размеры/TTL кэшей, cplane request-timeout T; tier shared|dedicated, provider PgBouncer|PgDog|Supavisor, три §5 per-tenant отсечки) + CEL
 - [x] P2.3d Инфра-CRD: ComputePool (тёплый пул, warmTarget auto|static, safetyCoefficient §3.7-аддитивный, headroom) + BackupPolicy (scrubber + retention + restore-карантин §8.11) + CEL
 - [x] P2.4 PKI sync-wave — **внутренняя CA** (идентичность compute §6/§3.7): операторо-генерируемый self-signed ECDSA-корень в immutable TLS-секрете, pathLen=0, sync-wave до компонентов §10. Wildcard-фронт → P2.4b
-- [ ] P2.4b Wildcard-cert/DNS фронта (§3.8): domain-поле (NeonCluster) + эмиссия cert-manager Certificate (ACME DNS-01) либо BYO secretRef (уже на RouterFleet.tls); hot-reload ротация
+- [x] P2.4b Wildcard-cert/DNS фронта (§3.8): `RouterFleet.tls` domain+issuerRef (cert-manager) ИЛИ BYO certSecretRef, all-or-nothing CEL; spec-генератор cert-manager Certificate `*.<domain>` (покрывает `-pooler`); эмиссия/hot-reload — P4.1 (домен на RouterFleet, не NeonCluster — когезия с прокси-флотом; NeonCluster-global — пост-GA мульти-флот)
 - [ ] P2.5 Реконсилеры storage plane: storage controller (+placement-БД, requirements-валидация), broker, PageserverSet/SafekeeperSet (STS, sizing-формула SK-дисков с дефолтами из P1.2), генерация NetworkPolicy (§3.1-allowlist)
 - [ ] P2.6 kind-матрица CI: поддерживаемые версии K8s × пин (§10) — с этой фазы и навсегда
 - [ ] P2.7 e2e: ресурсы создаются в любом порядке (level-triggered, Waiting-conditions); ручной tenant/timeline через storcon; psql SELECT 1
